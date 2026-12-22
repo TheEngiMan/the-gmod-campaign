@@ -1,273 +1,145 @@
+local ix = ix
 
-local PLUGIN = PLUGIN
+ix.radio = ix.radio or {}
+ix.radio.channels = ix.radio.channels or {}
 
-ix.radio = {}
-ix.radio.stationaryRadios = {}          
-ix.radio.stationaryRadios.stored = {}   -- stored stationary radio tables
-ix.radio.stations = {}
-ix.radio.stations.stored = {}           -- stored station tables
+ix.radio.types			= {}
+ix.radio.types.whisper	= 1
+ix.radio.types.talk		= 2
+ix.radio.types.yell		= 3
+ix.radio.types.scream	= 4
 
-if SERVER then
-    ix.radio.stations.instances = {}    -- live status of each station
+local ipairs = ipairs
+local istable = istable
+local table = table
+
+function ix.radio:RegisterChannel(uniqueID, data)
+	if (self.channels[uniqueID]) then
+		return
+	end
+
+	if (!istable(data)) then
+		ErrorNoHalt("[IX: Radio] Attempted to register channel \""..uniqueID.."\" with invalid data.")
+		return
+	end
+
+	data.uniqueID = uniqueID
+	data.name = data.name or uniqueID
+
+	if (!data.color) then
+		data.color = Color(96, 179, 0, 255)
+	end
+
+	data.listeners = {}
+	data.listenersByKeys = {}
+	data.stationaries = {}
+
+	data.priority = data.priority or 0
+
+	if (data.icon and isstring(data.icon)) then
+		data.icon = ix.util.GetMaterial(data.icon)
+	end
+
+	self.channels[uniqueID] = data
+
+	return data
 end
 
-function ix.radio.ConvertUnit(freq)
-    freq = tonumber(freq)
-    if !freq or freq <= 0 then return "0.0", "MHz" end
-
-    if freq >= 1 and freq < 1000 then
-        return string.format("%.1f", freq), "MHz"
-    end
-
-    local units = {"Hz", "kHz", "MHz", "GHz", "THz"}
-    local hz = freq * 1000000 -- normalize to hz
-    local index = math.Clamp(math.floor(math.log(hz, 1000)) + 1, 1, #units)
-    local scaled = hz / (1000 ^ (index - 1))
-
-    return string.format("%.1f", scaled), units[index]
+function ix.radio:RemoveChannel(uniqueID)
+	self.channels[uniqueID] = nil
 end
 
-function ix.radio.stations.LoadFromDir(directory)
-    local files, folders = file.Find(directory.."/*", "LUA")
+function ix.radio:FindByID(channelID)
+	if (!channelID or channelID == "") then return end
 
-    -- load from root
-    for _, v in ipairs(files) do
-        if string.find(v, ".lua") then
-            local niceName = v:sub(4, -5)
-            
-            STATION = setmetatable({uniqueID = niceName}, ix.meta.radioStation)
+	if (self.channels[channelID]) then
+		return self.channels[channelID]
+	else
+		local zone, channel, qt = string.match(channelID, "^freq_(%d)_(%d?%d)_(%d?%d)$")
+		if (zone and channel and qt) then
+			local qtText = zone == "1" and " QT" or " DQT"
+			self:RegisterChannel(channelID, {
+				name = zone.."-"..channel..qtText..qt,
+				icon = "willardnetworks/chat/radio_icon.png"
+			})
 
-            if !ix.radio.stations.FindByFrequency(STATION.frequency) then
-                ix.util.Include(directory.."/"..v, "shared")
-                ix.radio.stations.stored[niceName] = STATION
-                ix.radio.stations.stored[niceName]:Register()
-
-                if SERVER then
-                    ix.radio.stations.instances[niceName] = {
-                        frequency = ix.radio.stations.stored[niceName]:GetFrequency(),
-                    }
-                    ix.radio.stations.stored[niceName]:InitializeTimers()
-                end
-            end
-
-            STATION = nil
-        end
-    end
-
-    -- load from subfolder
-    for _, v in ipairs(folders) do
-        for _, v2 in ipairs(file.Find(directory.."/"..v.."/*.lua", "LUA")) do
-            local niceName = v2:sub(4, -5)
-        
-            STATION = setmetatable({uniqueID = niceName}, ix.meta.radioStation)
-    
-            if !ix.radio.stations.FindByFrequency(STATION.frequency) then
-                ix.util.Include(directory.."/"..v.."/" .. v2, "shared")
-                ix.radio.stations.stored[niceName] = STATION
-                ix.radio.stations.stored[niceName]:Register()
-
-                if SERVER then
-                    ix.radio.stations.instances[niceName] = {
-                        frequency = ix.radio.stations.stored[niceName]:GetFrequency(),
-                    }
-                    ix.radio.stations.stored[niceName]:InitializeTimers()
-                end
-            end
-    
-            STATION = nil
-        end
-    end
+			return self.channels[channelID]
+		end
+	end
 end
 
-function ix.radio.stations.Get(key)
-    return ix.radio.stations.stored[key] or ix.radio.stations.FindByFrequency(key) or ix.radio.stations.FindByName(key)
+function ix.radio:GetAllChannelsFromChar(character)
+	local channels = table.Copy(character:GetRadioChannels())
+
+	local inventory = character:GetInventory()
+	local items = inventory:GetItems()
+	for _, item in pairs(items) do
+		if (item.isRadio) then
+			if (item.GetChannels) then
+				for _, v in ipairs(item:GetChannels()) do
+					channels[#channels + 1] = v
+				end
+			elseif (item.GetChannel and item:GetChannel()) then
+				channels[#channels + 1] = item:GetChannel()
+			end
+		end
+	end
+
+	local faction = ix.faction.indices[character:GetFaction()]
+	if (faction and istable(faction.radioChannels)) then
+		for _, channel in ipairs(faction.radioChannels) do
+			channels[#channels + 1] = channel
+		end
+	end
+
+	local seen = {}
+	for i = #channels, 1, -1 do
+		if (seen[ channels[i] ]) then
+			table.remove(channels, i)
+		else
+			seen[ channels[i] ] = true
+		end
+	end
+
+	table.sort(channels)
+	return channels
 end
 
-function ix.radio.stations.FindByFrequency(frequency)
-    if isnumber(frequency) then
-        frequency = string.format("%.1f", frequency)
-    end
-    
-    if !tonumber(frequency) then return nil end
+function ix.radio:CharacterHasChannel(character, channelID)
+	local channel = self:FindByID(channelID)
+	if (!channel) then return false end
 
-    for k, v in pairs(ix.radio.stations.stored) do
-        if string.format("%.1f", v.frequency) == frequency then
-            return ix.radio.stations.stored[k]
-        end
-    end
+	channelID = channel.uniqueID
 
-    return nil
+	local faction = ix.faction.indices[character:GetFaction()]
+	if (faction and istable(faction.radioChannels)) then
+		for _, chnlID in ipairs(faction.radioChannels) do
+			if (chnlID == channelID) then
+				return true
+			end
+		end
+	end
+
+	local inventory = character:GetInventory()
+	local items = inventory:GetItems()
+	for _, item in pairs(items) do
+		if (item.isRadio) then
+			if (item.GetChannels) then
+				for _, v in ipairs(item:GetChannels()) do
+					if (v == channelID) then
+						return true
+					end
+				end
+			elseif (item:GetChannel() == channelID) then
+				return true
+			end
+		end
+	end
+
+	local channels = character:GetRadioChannels()
+	for _, chnl in ipairs(channels) do
+		if (chnl == channelID) then
+			return true
+		end
+	end
 end
-
-function ix.radio.stations.FindByName(name)
-    name = name:lower()
-
-    for k, v in pairs(ix.radio.stations.stored) do
-        if string.find(v.name:lower(), name) then
-            return ix.radio.stations.stored[k]
-        end
-    end
-
-    return nil
-end
-
-function ix.radio.stationaryRadios.LoadFromDir(directory)
-    local files, folders = file.Find(directory.."/*", "LUA")
-
-    -- load from root
-    for _, v in ipairs(files) do
-        if string.find(v, ".lua") then
-            local niceName = v:sub(4, -5)
-
-            RADIO = setmetatable({
-                uniqueID = niceName
-            }, ix.meta.stationaryRadio)
-                ix.util.Include(directory.."/"..v, "shared")
-
-                if (!scripted_ents.Get("ix_radio_"..niceName)) then
-                    local RADIO_ENT = scripted_ents.Get("ix_radio")
-                    RADIO_ENT.PrintName = RADIO.name
-                    RADIO_ENT.Description = RADIO.description
-                    RADIO_ENT.uniqueID = niceName
-                    RADIO_ENT.Spawnable = true
-                    RADIO_ENT.AdminOnly = true
-
-                    RADIO_ENT.TwoWay = RADIO.twoWay
-                    RADIO_ENT.EnableStations = RADIO.enableStations
-                    RADIO_ENT.CanGarble = RADIO.canGarble
-                    RADIO_ENT.TransmitPower = RADIO.transmitPower or 1
-                    RADIO_ENT.FrequencyBand = RADIO.frequencyBand
-
-                    scripted_ents.Register(RADIO_ENT, "ix_radio_"..niceName)
-                end
-
-                ix.radio.stationaryRadios.stored[niceName] = RADIO
-            RADIO = nil
-        end
-    end
-
-    -- load from subfolder
-    for _, v in ipairs(folders) do
-        for _, v2 in ipairs(file.Find(directory.."/"..v.."/*.lua", "LUA")) do
-            local niceName = v2:sub(4, -5)
-        
-            RADIO = setmetatable({
-                uniqueID = niceName
-            }, ix.meta.stationaryRadio)
-                ix.util.Include(directory.."/"..v.."/"..v2, "shared")
-
-                if (!scripted_ents.Get("ix_radio_"..niceName)) then
-                    local RADIO_ENT = scripted_ents.Get("ix_radio")
-                    RADIO_ENT.PrintName = RADIO.name
-                    RADIO_ENT.Description = RADIO.description
-                    RADIO_ENT.uniqueID = niceName
-                    RADIO_ENT.Spawnable = true
-                    RADIO_ENT.AdminOnly = true
-
-                    RADIO_ENT.TwoWay = RADIO.twoWay
-                    RADIO_ENT.EnableStations = RADIO.enableStations
-                    RADIO_ENT.CanGarble = RADIO.canGarble
-                    RADIO_ENT.TransmitPower = RADIO.transmitPower or 1
-                    RADIO_ENT.FrequencyBand = RADIO.frequencyBand
-
-                    scripted_ents.Register(RADIO_ENT, "ix_radio_"..niceName)
-                end
-
-                ix.radio.stationaryRadios.stored[niceName] = RADIO
-            RADIO = nil
-        end
-    end
-end
-
-if SERVER then
-    function ix.radio.FrequencyJoin(client, frequency)
-        if !client.frequencies then return end
-
-        local radio = client.frequencies[frequency]
-        if !radio then return end
-        if !isentity(radio) then radio = radio.id end
-
-        net.Start("ixRadioFrequencyJoin")
-            net.WriteString(frequency)
-            net.WriteType(radio)
-        net.Send(client)
-    end
-    
-    function ix.radio.FrequencyLeave(client, frequency)
-        if !client.frequencies then return end
-        
-        local radio = client.frequencies[frequency]
-        if !radio then return end
-
-        net.Start("ixRadioFrequencyLeave")
-            net.WriteString(frequency)
-        net.Send(client)
-    end
-
-    function ix.radio.FrequencySync(client)
-        local frequencies = {}
-        for freq, radio in pairs(client.frequencies or {}) do
-            if isentity(radio) then
-                frequencies[freq] = radio
-            else
-                frequencies[freq] = radio.id
-            end
-        end
-
-        net.Start("ixRadioFrequencySync")
-            net.WriteTable(frequencies)
-        net.Send(client)
-    end
-
-    -- sets or clears a station's host stationary radio. pass no radio to clear it
-    function ix.radio.stations.SetHostRadio(radio, frequency)
-        if radio and !radio.TwoWay then
-            return false
-        end
-
-        local station = ix.radio.stations.Get(frequency)
-        if !station then
-            return false
-        end
-
-        local instance = ix.radio.stations.instances[station.uniqueID]
-        if !instance then
-            return false
-        end
-
-        if instance.host then
-            instance.host.isHost = nil
-        end
-
-        if radio then
-            radio.isHost = true
-        end
-        instance.host = radio
-
-        PLUGIN:SaveData()
-
-        return true
-    end
-
-    function ix.radio.stations.GetHostRadio(frequency)
-        local station = ix.radio.stations.Get(frequency)
-        if !station then
-            return nil
-        end
-
-        local instance = ix.radio.stations.instances[station.uniqueID]
-        if !instance then
-            return nil
-        end
-
-        return instance.host
-    end
-end
-
-hook.Add("DoPluginIncludes", "ixRadio", function(path, pluginTable)
-    if (!PLUGIN.paths) then
-        PLUGIN.paths = {}
-    end
-
-    table.insert(PLUGIN.paths, path)
-end)
