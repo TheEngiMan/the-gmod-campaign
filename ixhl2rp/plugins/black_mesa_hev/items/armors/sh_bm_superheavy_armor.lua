@@ -1,0 +1,10 @@
+ITEM.name = "Superheavy Armor"
+ITEM.description = "A heavy vest with heavy shoulder and thigh pads, forearm guards, calf guards, and a pelvis panel."
+ITEM.model = "models/jmod/heavy_armor.mdl"
+ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_03.mdl"
+ITEM.armorClass = "item_guard_vest_superheavy"
+ITEM.maxArmor = 200
+ITEM.torsoResistance = 0.9
+ITEM.armResistance = 0.7
+ITEM.legResistance = 0.7
+ITEM.occupiesOutfitSlot = true

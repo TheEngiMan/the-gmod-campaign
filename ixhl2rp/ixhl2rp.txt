@@ -1,0 +1,8 @@
+"thecampaign"
+{
+	"base"		"helix"
+	"title"		"The Campaign"
+	"author"	"Engi Man"
+	"category"	"rp"
+	"menusystem" "1"
+}

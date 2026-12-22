@@ -1,0 +1,238 @@
+Schema.equipmentRowSize = 7
+
+local outfitExtraSlots = {headgear = true, face = true}
+local hevExtraSlots = {headgear = true, face = true, outfit = true}
+local vestExtraSlots = {outfit = true}
+local noExtraSlots = {}
+
+function Schema:IsWearingSuperheavyArmor(client)
+	local vest = client:GetNW2Entity("BMBS_GUARD_VEST")
+	return IsValid(vest) and vest:GetClass() == "item_guard_vest_superheavy"
+		and vest:GetNWInt("BMBS_ArmorStage", 0) > 0
+end
+
+local function HasOutfitCategory(item, category)
+	local categories = item.outfitCategory
+	return categories == category or (istable(categories) and table.HasValue(categories, category))
+end
+
+function Schema:GetEquipmentSlot(item)
+	if (not item.functions or not (item.functions.Equip or item.functions.AEquip)) then return end
+	if (item.uniqueID == "long_jump_module") then return "hevModule" end
+
+	if (isstring(item.weaponCategory)) then
+		local category = string.lower(item.weaponCategory)
+		if (category == "primary") then
+			return "primary"
+		elseif (category == "secondary" or category == "sidearm") then
+			return "secondary"
+		elseif (category == "knife" or category == "melee") then
+			return "melee"
+		end
+		return "equipmentRow"
+	end
+
+	if (!item.outfitCategory) then
+		return "equipmentRow"
+	end
+
+	if (HasOutfitCategory(item, "outfit")) then return "outfit" end
+
+	local model = string.lower(item:GetModel() or "")
+	if (HasOutfitCategory(item, "vest") or HasOutfitCategory(item, "armor")
+		or string.find(model, "/torso_vest", 1, true)) then
+		return "vest"
+	end
+
+	if (HasOutfitCategory(item, "face") or HasOutfitCategory(item, "mouth") or HasOutfitCategory(item, "eyes")) then
+		return "face"
+	elseif (HasOutfitCategory(item, "hat") or HasOutfitCategory(item, "head") or HasOutfitCategory(item, "headgear")) then
+		return "headgear"
+	elseif (HasOutfitCategory(item, "torso") or HasOutfitCategory(item, "model") or HasOutfitCategory(item, "arms")) then
+		return "torso"
+	elseif (HasOutfitCategory(item, "hands")) then
+		return "hands"
+	elseif (HasOutfitCategory(item, "legs") or HasOutfitCategory(item, "skirt")) then
+		return "legs"
+	elseif (HasOutfitCategory(item, "feet")) then
+		return "feet"
+	end
+
+	return "equipmentRow"
+end
+
+function Schema:GetAdditionalEquipmentSlots(item)
+	if (item.hevClass) then return hevExtraSlots end
+	if (item.occupiesOutfitSlot) then return vestExtraSlots end
+	if (HasOutfitCategory(item, "outfit")) then return outfitExtraSlots end
+	return noExtraSlots
+end
+
+local function IsEquipmentRowIndex(index)
+	return isnumber(index) and index == math.floor(index) and index >= 1 and index <= Schema.equipmentRowSize
+end
+
+function Schema:GetEquipmentRowItems(items, excludedItem)
+	local row, equipped = {}, {}
+	for _, item in pairs(items) do
+		if (item ~= excludedItem and item:GetData("equip", false) and not item:GetData("hevSlot")
+			and self:GetEquipmentSlot(item) == "equipmentRow") then
+			equipped[#equipped + 1] = item
+		end
+	end
+	table.sort(equipped, function(first, second) return first.id < second.id end)
+
+	local unassigned = {}
+	for _, item in ipairs(equipped) do
+		local index = item:GetData("equipmentRowSlot")
+		if (IsEquipmentRowIndex(index) and not row[index]) then
+			row[index] = item
+		else
+			unassigned[#unassigned + 1] = item
+		end
+	end
+
+	local nextItem = 1
+	for index = 1, self.equipmentRowSize do
+		if (not row[index]) then
+			row[index] = unassigned[nextItem]
+			nextItem = nextItem + 1
+		end
+	end
+
+	return row
+end
+
+function Schema:CanPlayerEquipItem(client, item)
+	if (self:GetEquipmentSlot(item) ~= "equipmentRow") then return end
+
+	local character = client:GetCharacter()
+	local inventory = character and character:GetInventory()
+	if (not inventory) then return false end
+	if (item.invID ~= inventory.id) then return false end
+
+	local row = self:GetEquipmentRowItems(inventory:GetItems(true), item)
+	for index = 1, self.equipmentRowSize do
+		if (not row[index] or self:DoesEquipmentConflict(item, row[index])) then return end
+	end
+
+	return false
+end
+
+function Schema:HelmetReservesFaceSlot(item)
+	return item and item.hasVisor and not item:GetData("visorRaised", true)
+end
+
+function Schema:DoesEquipmentConflict(incoming, worn, action)
+	if (not incoming.outfitCategory or not worn or not worn.outfitCategory or incoming == worn) then return false end
+	local incomingSlot = self:GetEquipmentSlot(incoming)
+	local wornSlot = self:GetEquipmentSlot(worn)
+	if (action == "LowerVisor") then return incoming.hasVisor and wornSlot == "face" end
+
+	local armor = incoming.armorClass or incoming.hevClass or worn.armorClass or worn.hevClass
+	return (incomingSlot == wornSlot and (armor or incomingSlot == "outfit"))
+		or (wornSlot == "face" and self:HelmetReservesFaceSlot(incoming))
+		or self:GetAdditionalEquipmentSlots(incoming)[wornSlot]
+		or self:GetAdditionalEquipmentSlots(worn)[incomingSlot]
+		or (incoming.hevClass and (worn.armorClass or worn.isHelmet))
+		or (incoming.CheckForOverlappingSlots and incoming:CheckForOverlappingSlots(worn))
+		or (worn.CheckForOverlappingSlots and worn:CheckForOverlappingSlots(incoming))
+		or incoming.outfitCategory == worn.outfitCategory
+end
+
+if (SERVER) then
+	-- Some items unequip another garment inside their own Equip callback.
+	-- Retry the displaced item's return after the new garment releases its cell.
+	local waiting = {}
+
+	local function Place(inventory, item, x, y)
+		inventory:Remove(item.id, true, true, true)
+		inventory:PlaceUnit(item, x, y)
+
+		if (not inventory.noSave) then
+			local query = mysql:Update("ix_items")
+			query:Update("x", x)
+			query:Update("y", x == 0 and 0 or y)
+			query:Update("data", util.TableToJSON(item.data))
+			query:Where("item_id", item.id)
+			query:Execute()
+		end
+		inventory:SendSlot(x, x == 0 and 0 or y, item)
+	end
+
+	function Schema:InventoryEquipmentChanged(inventory, item)
+		local category = self:GetEquipmentSlot(item)
+		if (not inventory or not inventory.slots or (not category and not item:GetData("hotbarSlot"))) then return end
+		if ((not inventory.slots[item.gridX] or inventory.slots[item.gridX][item.gridY] ~= item)
+			and not (inventory.slots[-1] and inventory.slots[-1][item.id])) then return end
+
+		if (item:GetData("equip", false)) then
+			waiting[item.id] = nil
+			if (item.gridX == 0) then return end
+
+			if (category == "equipmentRow" and not item:GetData("hevSlot")) then
+				local row = self:GetEquipmentRowItems(inventory:GetItems(true), item)
+				local index = item.actionData and item.actionData.equipmentRowSlot
+				if (not IsEquipmentRowIndex(index) or row[index]) then
+					index = nil
+					for candidate = 1, self.equipmentRowSize do
+						if (not row[candidate]) then
+							index = candidate
+							break
+						end
+					end
+				end
+				item.data.equipmentRowSlot = index
+			end
+
+			Place(inventory, item, 0, item.id)
+		elseif (item.gridX == 0) then
+			item.data.hevSlot = nil
+			local drop = item.actionData
+			local x, y
+			if (istable(drop) and drop.inventory == inventory.id and inventory:CanPlaceItem(item, item.data, drop.x, drop.y)) then
+				x, y = drop.x, drop.y
+			else
+				x, y = inventory:FindItemSlot(item, item.data, true)
+			end
+			if (x) then
+				item.data.hotbarSlot = nil
+				item.data.equipmentRowSlot = nil
+				Place(inventory, item, x, y)
+				waiting[item.id] = nil
+			else
+				waiting[item.id] = inventory
+			end
+		end
+	end
+
+	function Schema:InventoryEquipmentRestored(inventory)
+		for _, item in pairs(inventory.slots[0] or {}) do
+			if (not item:GetData("equip", false)) then
+				waiting[item.id] = inventory
+			end
+		end
+	end
+
+	timer.Create("ixReturnUnequippedGear", 0.25, 0, function()
+		for id, inventory in pairs(waiting) do
+			local item = inventory.slots[0] and inventory.slots[0][id]
+			if (not item or item:GetData("equip", false) or ix.item.inventories[inventory.id] ~= inventory) then
+				waiting[id] = nil
+			else
+				Schema:InventoryEquipmentChanged(inventory, item)
+			end
+		end
+	end)
+end
+
+function Schema:CanPlayerUnequipItem(client, item)
+	if (item.gridX ~= 0) then return end
+	local inventory = ix.item.inventories[item.invID]
+	local data = table.Copy(item.data or {})
+	data.equip = nil
+	if (inventory and not inventory:FindItemSlot(item, data, true)
+		and not (SERVER and self:CanReturnEquipmentAfterSwap(client, item, inventory))) then
+		return false
+	end
+end

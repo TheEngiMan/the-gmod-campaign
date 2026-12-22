@@ -1,0 +1,243 @@
+ITEM.base = "base_weapons"
+ITEM.name = "Sandstorm Weapon"
+ITEM.category = "Sandstorm - Weapons"
+ITEM.isSandstormWeapon = true
+ITEM.width = 1
+ITEM.height = 1
+
+local function Slot(category)
+	category = string.lower(category or "")
+	if (category == "secondary") then return "sidearm" end
+	if (category == "knife") then return "melee" end
+	return category
+end
+
+if (CLIENT) then
+	function ITEM:PopulateTooltip(tooltip)
+		if (self:GetData("equip")) then
+			tooltip:GetRow("name"):SetBackgroundColor(derma.GetColor("Success", tooltip))
+			return
+		end
+
+		local swep = weapons.Get(self.class)
+		if (not swep or swep.NoAmmo or swep.HideExactAmmo) then return end
+
+		local state = self:GetData("sandstorm", {})
+		local spare = 0
+		for _, rounds in ipairs(state.mags or {}) do spare = spare + rounds end
+
+		local firstRound = (swep.Disposable or swep.StripWhenEmpty) and 1 or 0
+		local row = tooltip:AddRow("sandstormAmmo")
+		row:SetText(("%d loaded  /  %d spare"):format((state.clip or self:GetData("ammo", firstRound))
+			+ (state.tube or 0), spare))
+		row:SizeToContents()
+	end
+end
+
+function ITEM:SaveSandstormState(weapon, onDeath)
+	local state = {
+		attachments = weapon:GetAttData(),
+		skins = weapon:GetAttSkins(),
+		fireMode = weapon:GetFireMode(),
+		lastFireMode = weapon:GetFireModes()[weapon:GetLastFireModeIndex()]
+	}
+
+	if (onDeath) then
+		state.clip, state.mags = 0, {}
+	else
+		state.clip = math.max(weapon:Clip1(), 0)
+		state.mags = table.Copy(weapon:GetMags())
+		state.tube = weapon.Tubes and weapon:GetOtherTube() or nil
+		state.tubeSwapped = weapon.Tubes and weapon:GetTubeSwapped() or nil
+		state.needsCycle = weapon:GetNeedsCycle()
+		state.reloadStage = weapon:GetReloadStage()
+		state.reloadTime = weapon:GetReloadSaveTime()
+		state.gl = weapon:GetGLDef() and math.max(weapon:Clip2(), 0) or 0
+		state.glAmmo = state.gl > 0 and game.GetAmmoName(weapon:GetGLAmmoType()) or nil
+	end
+
+	self:SetData("sandstorm", state)
+end
+
+function ITEM:RestoreSandstormState(weapon)
+	local state = self:GetData("sandstorm", {})
+
+	-- The base may apply a player's session preset during Give. Start with the
+	-- factory loadout so only this item's attachments can override it.
+	weapon:SetAttData("")
+	weapon:SetAttSkins("")
+	weapon:ApplyDefaultAttachments()
+	if (state.attachments) then
+		-- ApplyLoadout validates against installed prerequisites. Retry until the
+		-- slots settle so attachments that require another slot can be restored.
+		for _ in pairs(weapon:GetAttachmentSlots()) do
+			local previous = weapon:GetAttData()
+			weapon:ApplyLoadout(state.attachments, state.skins)
+			if (weapon:GetAttData() == previous) then break end
+		end
+	end
+	weapon._lastMagKey = nil
+	weapon:UpdateMagSize()
+
+	local firstRound = (weapon.Disposable or weapon.StripWhenEmpty) and 1 or 0
+	local clip = state.clip or self:GetData("ammo", firstRound)
+	local size = math.max(weapon:GetMagSize(), 0)
+	local chamber = weapon.ChamberRound and 1 or 0
+	weapon:SetClip1(math.Clamp(clip, 0, size + chamber))
+	weapon:SetMags(state.mags or {})
+	if (weapon.Tubes) then
+		weapon:SetOtherTube(math.Clamp(state.tube or 0, 0, size))
+		weapon:SetTubeSwapped(state.tubeSwapped == true)
+	end
+	weapon:SetNeedsCycle(state.needsCycle == true)
+	weapon:SetReloadStage(state.reloadStage or 0)
+	weapon:SetReloadSaveTime(state.reloadTime or 0)
+	weapon:SetGLGiven(true)
+	local glAmmo = weapon:GetGLDef() and game.GetAmmoName(weapon:GetGLAmmoType())
+	weapon:SetClip2(glAmmo and glAmmo == state.glAmmo and math.Clamp(state.gl or 0, 0, 1) or 0)
+
+	local mode = weapon:FindFireMode(state.fireMode or weapon.DefaultFireMode) or weapon:FirstFiringMode() or 1
+	weapon:SetFireModeIndex(mode)
+	weapon:SetLastFireModeIndex(weapon:FindFireMode(state.lastFireMode) or weapon:FirstFiringMode() or mode)
+end
+
+function ITEM:Equip(client, noSelect, noSound)
+	if (not IsValid(client) or not client:Alive() or self:GetOwner() ~= client) then return false end
+
+	local character = client:GetCharacter()
+	local swep = weapons.Get(self.class)
+	if (not character or not swep or not swep.IsSandSwep or swep.IsSandRTBR or not swep.SetMags) then
+		client:Notify("This Sandstorm weapon is unavailable.")
+		return false
+	end
+	if (swep.AdminOnly and not client:IsAdmin()) then return false end
+	if (client:HasWeapon(self.class)) then
+		client:Notify("You already have this weapon equipped.")
+		return false
+	end
+
+	local slot = Slot(self.weaponCategory)
+	for _, other in ipairs(client:GetWeapons()) do
+		local item = other.ixItem
+		if (item and Slot(item.weaponCategory) == slot) then
+			client:NotifyLocalized("weaponSlotFilled", self.weaponCategory)
+			return false
+		end
+	end
+
+	-- Sandstorm's Equip can absorb loose primary ammo before Give returns.
+	-- Restore the loose pools before replacing the SWEP's default magazines.
+	local reserve = {}
+	for _, fire in ipairs({swep.Primary or {}, swep.Secondary or {}}) do
+		local ammoType = isstring(fire.Ammo) and game.GetAmmoID(fire.Ammo) or -1
+		if (ammoType >= 0) then reserve[ammoType] = client:GetAmmoCount(ammoType) end
+	end
+	local weapon = client:Give(self.class, true)
+	for ammoType, amount in pairs(reserve) do
+		if (client:GetAmmoCount(ammoType) ~= amount) then client:SetAmmo(amount, ammoType) end
+	end
+	if (not IsValid(weapon)) then return false end
+
+	self:RestoreSandstormState(weapon)
+	weapon:AbsorbReserveAmmo()
+	weapon.ixItem = self
+	client.carryWeapons = client.carryWeapons or {}
+	client.carryWeapons[self.weaponCategory] = weapon
+	self:SetData("equip", true)
+	self:SaveSandstormState(weapon)
+
+	-- Disposable weapons can strip their SWEP when spent.
+	weapon:CallOnRemove("ixSandstormItem", function(removed)
+		if (removed.ixItem ~= self or not IsValid(client)) then return end
+		if (client.carryWeapons and client.carryWeapons[self.weaponCategory] == removed) then
+			client.carryWeapons[self.weaponCategory] = nil
+		end
+
+		if (not client:Alive()
+			or client:GetCharacter() ~= character or not self:GetData("equip")) then return end
+
+		local spent = (removed.Disposable or removed.StripWhenEmpty)
+			and removed:Clip1() <= 0 and removed:GetSpareRounds() <= 0
+		self:DetachSandstormWeapon(client, removed, not spent)
+		if (spent) then self:Remove() end
+	end)
+
+	if (self.OnEquipWeapon) then self:OnEquipWeapon(client, weapon) end
+	if (not noSelect) then client:SelectWeapon(self.class) end
+	if (not noSound) then client:EmitSound(self.useSound, 80) end
+	return true
+end
+
+function ITEM:DetachSandstormWeapon(client, weapon, save)
+	if (save) then self:SaveSandstormState(weapon) end
+	if (weapon) then weapon.ixItem = nil end
+
+	if (client.carryWeapons and client.carryWeapons[self.weaponCategory] == weapon) then
+		client.carryWeapons[self.weaponCategory] = nil
+	end
+	self:SetData("equip", nil)
+	self:RemovePAC(client)
+end
+
+function ITEM:Unequip(client, playSound, removeItem)
+	if (not IsValid(client)) then return false end
+
+	local weapon = client:GetWeapon(self.class)
+	if (IsValid(weapon) and weapon.ixItem == self) then
+		weapon:InterruptReload()
+		self:DetachSandstormWeapon(client, weapon, true)
+		client:StripWeapon(self.class)
+	else
+		self:DetachSandstormWeapon(client, nil, false)
+	end
+
+	if (playSound) then client:EmitSound(self.useSound, 80) end
+	if (self.OnUnequipWeapon) then self:OnUnequipWeapon(client, weapon) end
+	if (removeItem) then self:Remove() end
+	return true
+end
+
+function ITEM:OnLoadout()
+	if (not self:GetData("equip")) then return end
+
+	local client = self.player
+	local weapon = IsValid(client) and client:GetWeapon(self.class)
+	if (IsValid(weapon) and weapon.ixItem == self) then return end
+	if (not self:Equip(client, true, true)) then
+		self:SetData("equip", nil)
+	end
+end
+
+function ITEM:OnSave()
+	local client = self.player
+	if (not IsValid(client) or not self:GetData("equip") or self:GetOwner() ~= client) then return end
+
+	local weapon = client:GetWeapon(self.class)
+	if (IsValid(weapon) and weapon.ixItem == self) then self:SaveSandstormState(weapon) end
+end
+
+-- The inherited drop hook strips before Transfer has succeeded.
+ITEM:Hook("drop", function()
+end)
+
+function ITEM:OnTransferred(oldInventory)
+	if (not self:GetData("equip")) then return end
+
+	local owner = oldInventory and oldInventory.GetOwner and oldInventory:GetOwner()
+	if (IsValid(owner)) then
+		self:Unequip(owner)
+	else
+		self:SetData("equip", nil)
+	end
+end
+
+function ITEM:OnRemoved()
+	local owner = self:GetOwner()
+	if (not IsValid(owner)) then return end
+
+	local weapon = owner:GetWeapon(self.class)
+	if (IsValid(weapon) and weapon.ixItem == self) then
+		self:DetachSandstormWeapon(owner, weapon, false)
+		owner:StripWeapon(self.class)
+	end
+end

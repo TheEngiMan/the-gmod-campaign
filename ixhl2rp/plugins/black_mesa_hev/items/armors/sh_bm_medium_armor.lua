@@ -1,0 +1,9 @@
+ITEM.name = "Medium Armor"
+ITEM.description = "A Gzhel vest with light shoulder and thigh pads."
+ITEM.model = "models/player/armor_gjel/gjel.mdl"
+ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_01.mdl"
+ITEM.armorClass = "item_guard_vest_medium"
+ITEM.maxArmor = 100
+ITEM.torsoResistance = 0.5
+ITEM.armResistance = 0.25
+ITEM.legResistance = 0.25

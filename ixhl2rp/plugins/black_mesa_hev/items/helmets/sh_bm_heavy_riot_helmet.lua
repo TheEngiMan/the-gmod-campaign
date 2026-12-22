@@ -1,0 +1,9 @@
+ITEM.name = "Heavy Riot Helmet"
+ITEM.description = "A heavy riot helmet with a face shield."
+ITEM.model = "models/jmod/helmet_riot.mdl"
+ITEM.armorFallbackModel = "models/bmbs/armor/helmet.mdl"
+ITEM.armorClass = "item_guard_helmet_riot"
+ITEM.hasVisor = true
+ITEM.headResistance = 0.4
+ITEM.bulletOnly = true
+ITEM.visorMeleeResistance = 1

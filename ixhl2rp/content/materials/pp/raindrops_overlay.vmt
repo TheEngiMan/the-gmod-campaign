@@ -1,0 +1,10 @@
+screenspace_general
+{
+	$pixshader		raindrops_ps30
+	$vertexshader 	raindrops_vs30
+
+	$basetexture 	_rt_FullFrameFB
+
+	$c2_x 15
+	$c2_z 0.33
+}

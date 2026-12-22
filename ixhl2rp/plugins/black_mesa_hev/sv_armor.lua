@@ -1,0 +1,176 @@
+local vestResistance = {
+	[HITGROUP_GENERIC] = "torsoResistance",
+	[HITGROUP_GEAR] = "torsoResistance",
+	[HITGROUP_CHEST] = "torsoResistance",
+	[HITGROUP_STOMACH] = "torsoResistance",
+	[HITGROUP_LEFTARM] = "armResistance",
+	[HITGROUP_RIGHTARM] = "armResistance",
+	[HITGROUP_LEFTLEG] = "legResistance",
+	[HITGROUP_RIGHTLEG] = "legResistance"
+}
+local bulletTypes = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SNIPER)
+local meleeTypes = bit.bor(DMG_CLUB, DMG_SLASH)
+
+local function GetDirectHitGroup(client, damage, bullet)
+	local position = damage:GetDamagePosition()
+	local attacker = damage:GetAttacker()
+	if (not IsValid(attacker) or attacker:IsWorld() or attacker == client) then return HITGROUP_GENERIC end
+
+	-- Direct damage can leave LastHitGroup set to an older shot.
+	local start = attacker:EyePos()
+	local finish
+	if (position == vector_origin) then
+		local aim = attacker:IsPlayer() and attacker:GetAimVector() or attacker:GetForward()
+		finish = start + aim * (bullet and 8192 or 100)
+	else
+		local force = damage:GetDamageForce()
+		local direction = bullet and force ~= vector_origin and force:GetNormalized() or (position - start):GetNormalized()
+		if (bullet) then start = position - direction * 32 end
+		finish = position + direction * 8
+	end
+	local trace = util.TraceLine({
+		start = start,
+		endpos = finish,
+		mask = MASK_SHOT,
+		filter = function(entity) return entity == client end
+	})
+	if (trace.Entity == client and trace.HitGroup ~= HITGROUP_GENERIC) then return trace.HitGroup end
+
+	if (position ~= vector_origin) then
+		local eyes = client:EyePos()
+		if (position:DistToSqr(eyes) <= 100) then return HITGROUP_HEAD end
+	end
+	return HITGROUP_GENERIC
+end
+
+local function GetActiveArmor(client, slot)
+	local armor = client.ixBMArmor and client.ixBMArmor[slot]
+	if (IsValid(armor) and armor:GetNWInt("BMBS_ArmorStage", 0) > 0) then return armor.ixBMArmorItem, armor end
+end
+
+local function PlayArmorImpact(armor, damage)
+	local now = CurTime()
+	if (armor.ixBMArmorImpactAt == now) then return end
+	armor.ixBMArmorImpactAt = now
+	armor:EmitSound("Metal_Barrel.BulletImpact")
+
+	local position = damage:GetDamagePosition()
+	if (position == vector_origin) then return end
+
+	local effect = EffectData()
+	effect:SetOrigin(position)
+	local force = damage:GetDamageForce()
+	effect:SetNormal(force == vector_origin and Vector(0, 0, 1) or -force:GetNormalized())
+	util.Effect("MetalSpark", effect, true, true)
+end
+
+local function DamageArmor(plugin, client, item, amount)
+	if (amount <= 0) then return end
+	local remaining = math.max(0, item:GetArmorDurability() - amount)
+	item:SetData("durability", remaining)
+	if (remaining > 0) then return end
+
+	plugin:RemoveArmor(client, item)
+	item:Remove()
+	client:Notify(item:GetName() .. " broke.")
+end
+
+local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
+	local raw = damage:GetDamage()
+	if (raw <= 0) then return end
+
+	if (hitGroup == HITGROUP_HEAD) then
+		local helmet, helmetEntity = GetActiveArmor(client, "headgear")
+		local mask, maskEntity = GetActiveArmor(client, "face")
+		local helmetResistance = 0
+		if (helmet) then
+			if (bullet or not helmet.bulletOnly) then helmetResistance = helmet.headResistance end
+			if (not bullet and helmet.visorMeleeResistance and not helmet:GetData("visorRaised", true)) then
+				helmetResistance = helmet.visorMeleeResistance
+			end
+		end
+		local maskResistance = mask and (helmetResistance > 0 and mask.helmetStackResistance or mask.headResistance) or 0
+		local impactArmor = (maskResistance > 0 and maskEntity) or (helmetResistance > 0 and helmetEntity)
+		if (not impactArmor) then return end
+
+		damage:ScaleDamage((1 - helmetResistance) * (1 - maskResistance))
+		PlayArmorImpact(impactArmor, damage)
+
+		if (helmetResistance > 0) then DamageArmor(plugin, client, helmet, raw) end
+		if (maskResistance > 0) then DamageArmor(plugin, client, mask, raw) end
+		return
+	end
+
+	local field = vestResistance[hitGroup]
+	if (not field) then return end
+	local vest, vestEntity = GetActiveArmor(client, "vest")
+	local resistance = vest and vest[field]
+	if (not resistance) then return end
+
+	local absorbed = raw * resistance
+	local charge = vest:GetArmorCharge()
+	local spent = math.min(charge, absorbed)
+	damage:ScaleDamage(1 - resistance)
+	PlayArmorImpact(vestEntity, damage)
+	if (spent > 0) then vest:SetData("charge", charge - spent) end
+
+	-- Convert the part of the hit beyond the last plate point back to raw damage.
+	if (spent < absorbed) then DamageArmor(plugin, client, vest, raw - spent / resistance) end
+end
+
+local function CanArmorTakeDamage(client)
+	return client.ixBMArmor and client:Alive() and not client:HasGodMode() and not client.ixCampaignDowned
+		and (client.ixReviveProtectedUntil or 0) <= CurTime()
+end
+
+function PLUGIN:ScalePlayerDamage(client, hitGroup, damage)
+	if (not CanArmorTakeDamage(client) or not damage:IsDamageType(bulletTypes)) then return end
+
+	-- Resolve each bullet trace before the base gamemode scales hitgroups or combines pellets.
+	local trace = client.ixBMArmorTrace or {}
+	trace.time = CurTime()
+	trace.attacker = damage:GetAttacker()
+	trace.inflictor = damage:GetInflictor()
+	trace.position = damage:GetDamagePosition()
+	client.ixBMArmorTrace = trace
+	ApplyArmorDamage(self, client, damage, hitGroup, true)
+end
+
+function PLUGIN:BlackMesaApplyDirectArmorDamage(client, damage)
+	local bullet = damage:IsDamageType(bulletTypes)
+	if (bullet) then
+		local trace = client.ixBMArmorTrace
+		client.ixBMArmorTrace = nil
+
+		-- The combined bullet damage carries the last trace's impact position.
+		if (trace and trace.time == CurTime() and trace.attacker == damage:GetAttacker()
+			and trace.inflictor == damage:GetInflictor() and trace.position == damage:GetDamagePosition()) then return end
+	elseif (not damage:IsDamageType(meleeTypes)) then
+		return
+	end
+
+	if (not CanArmorTakeDamage(client) or damage:GetDamage() <= 0) then return end
+	ApplyArmorDamage(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
+end
+
+function PLUGIN:GetVestForPlate(client)
+	if (not IsValid(client) or not client:Alive()) then return end
+
+	local vest = GetActiveArmor(client, "vest")
+	if (vest and vest:GetArmorCharge() < vest.maxArmor) then return vest end
+end
+
+function PLUGIN:BlackMesaVestPlatePickup(client, plate)
+	local character = client:Alive() and client:GetCharacter()
+	local inventory = character and character:GetInventory()
+	if (not inventory or plate.ixNextPickup and plate.ixNextPickup > CurTime()) then return true end
+
+	plate.ixNextPickup = CurTime() + 1
+	local success, reason = inventory:Add("vest_plate")
+	if (success) then
+		plate:Remove()
+	else
+		client:NotifyLocalized(reason or "noFit")
+	end
+	return true
+end
