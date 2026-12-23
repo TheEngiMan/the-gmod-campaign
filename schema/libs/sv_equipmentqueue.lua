@@ -1,5 +1,5 @@
 local equipmentDelay = 1
-local outfitEquipDelay = 4
+local outfitDelay = 4
 local clothingSound = "foley/inventory/choreo_foley_jacket3.wav"
 local equipmentActions = {Equip = true, AEquip = true, EquipUn = false, BUnequip = false, LowerVisor = true}
 
@@ -172,8 +172,10 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 					if (reason) then client:Notify(reason) else client:NotifyLocalized("noFit") end
 					return true
 				end
-				-- The delay already spent on this request counts toward its first removal.
-				steps[1].readyAt = running.readyAt
+				-- Reuse the elapsed delay for gear that has the shorter removal timer.
+				if (self:GetEquipmentSlot(steps[1].item) ~= "outfit") then
+					steps[1].readyAt = running.readyAt
+				end
 				running.readyAt = nil
 				for index, step in ipairs(steps) do table.insert(queue, index, step) end
 				running.deferred = true
@@ -249,13 +251,12 @@ function Schema:PlayerPostThink(client)
 	end
 	if (not interrupt and queue.resumeAt and now <= queue.resumeAt) then return end
 	if (not request.readyAt) then
-		local delay = equipmentDelay
 		local outfit = self:GetEquipmentSlot(request.item) == "outfit"
 		if (request.equip and outfit) then
 			local main = queue.character:GetInventory()
 			request.waitingForOutfitSwap = main and #self:GetDisplacedEquipment(main, request.item, request.action) > 0
-			if (not request.waitingForOutfitSwap) then delay = outfitEquipDelay end
 		end
+		local delay = outfit and not request.waitingForOutfitSwap and outfitDelay or equipmentDelay
 		request.readyAt = now + delay
 		if (request.action ~= "LowerVisor") then
 			request.progress = self:SetEquipmentProgress(client, request.item, request.equip, now, request.readyAt)
