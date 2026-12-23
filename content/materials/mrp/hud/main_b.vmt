@@ -1,7 +1,0 @@
-"UnlitGeneric"
-{
-	"$basetexture" "mrp/hud/main_b"
-	"$translucent" 1
-	"$vertexalpha" 1
-	"$vertexcolor" 1
-}

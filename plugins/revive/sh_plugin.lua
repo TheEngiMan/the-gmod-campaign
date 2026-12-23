@@ -32,6 +32,20 @@ ix.config.Add("reviveEnabled", true,
 		end
 	end, {category = "Revive"})
 
+ix.config.Add("bleedingEnabled", true, "Allow bullet damage to cause bleeding. Turning this off stops active bleeding.",
+	function(_, enabled)
+		if (SERVER and not enabled) then
+			for _, client in player.Iterator() do
+				PLUGIN:ClearBleeding(client)
+			end
+		end
+	end, {category = "Revive"})
+
+ix.config.Add("bleedingChance", 30, "Percent chance that an eligible bullet hit causes bleeding.", nil, {
+	data = {min = 0, max = 100},
+	category = "Revive"
+})
+
 ix.config.Add("reviveTime", 180, "Seconds a downed character can be revived before they bleed out.", nil, {
 	data = {min = 1, max = 3600},
 	category = "Revive"

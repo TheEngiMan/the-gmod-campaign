@@ -272,18 +272,12 @@ function SLOT:OnItemReleased(_, clicked)
 end
 
 function SLOT:OnItemPressed(_, code)
-	local shift = input.IsKeyDown(KEY_LSHIFT) or input.IsKeyDown(KEY_RSHIFT)
-	if (shift and (code == MOUSE_LEFT or code == MOUSE_RIGHT) and self.item
-		and hook.Run("CanPlayerViewInventory") ~= false) then
-		if (not IsValid(ix.gui.openedStorage)) then ix.item.RunInventoryEquipmentAction(self.item, false) end
-		return true
-	end
+	if (Schema:PressEquippedItemShortcut(self.item, code)) then return true end
 	return self:OnMousePressed(code)
 end
 
 function SLOT:OnMousePressed(code)
 	if (code ~= MOUSE_LEFT or not Schema:HasInventoryShortcutCursor()) then return end
-	if (IsValid(ix.gui.openedStorage) and (input.IsKeyDown(KEY_LSHIFT) or input.IsKeyDown(KEY_RSHIFT))) then return true end
 	local item = Schema:GetInventoryShortcutItem()
 	if (item and self.owner:GetEquipmentDropTarget(item, self) == self and self.owner:EquipInSlot(item, self)) then
 		Schema:ClearInventoryShortcutCursor()

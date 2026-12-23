@@ -1,5 +1,4 @@
-local bleedingChance = 30
-local environmentDamageMask = bit.bor(DMG_CRUSH, DMG_VEHICLE, DMG_FALL, DMG_DROWN)
+local bulletTypes = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SNIPER)
 local healthLossPercent = {3, 5, 7}
 local ticksPerStage = 3
 local decalStartOffset = Vector(0, 0, 8)
@@ -68,14 +67,14 @@ function PLUGIN:PostEntityTakeDamage(client, damage, tookDamage)
 	if (not client:IsPlayer()) then return end
 	local healthBefore = client.ixCampaignHealthBeforeDamage
 	client.ixCampaignHealthBeforeDamage = nil
-	if (not healthBefore or not tookDamage or not client:Alive() or self:IsDowned(client)
+	if (not ix.config.Get("bleedingEnabled", true) or not healthBefore or not tookDamage
+		or not client:Alive() or self:IsDowned(client)
 		or IsValid(client.ixScanner) or client:Health() >= healthBefore) then return end
-	if (bit.band(damage:GetDamageType(), environmentDamageMask) ~= 0) then return end
+	if (bit.band(damage:GetDamageType(), bulletTypes) == 0) then return end
 
-	-- Map hazards and attacks can share flags such as DMG_BLAST and DMG_SHOCK.
 	local attacker = damage:GetAttacker()
 	if (not IsValid(attacker) or not (attacker:IsPlayer() or attacker:IsNPC() or attacker:IsNextBot())) then return end
-	if (math.random(100) > bleedingChance) then return end
+	if (math.random(100) > ix.config.Get("bleedingChance", 30)) then return end
 
 	self:StartBleeding(client, attacker, damage:GetInflictor())
 end

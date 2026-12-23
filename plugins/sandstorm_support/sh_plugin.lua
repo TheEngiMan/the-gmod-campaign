@@ -1,10 +1,8 @@
 PLUGIN.name = "Sandstorm Weapon Support"
-PLUGIN.description = "Weapon and ammo registiration for sandstorm sweps."
+PLUGIN.description = "Registers Sandstorm weapons and ammunition as Helix inventory items."
 PLUGIN.author = "Engi Man"
 
 ix.util.Include("cl_hud.lua")
-
-local excludedBases = {weapon_sand_base = true, weapon_sand_launcher_base = true}
 
 -- These Sandstorm world models already render upright with the default camera.
 local uprightModels = {
@@ -79,42 +77,42 @@ end
 function PLUGIN:RegisterWeapons()
 	if (not weapons.GetStored("weapon_sand_base")) then return end
 
-	local registered, ammo = {}, {}
+	local registeredWeapons, registeredAmmo = {}, {}
 	for _, item in pairs(ix.item.list) do
-		if (item.isWeapon and item.class) then registered[item.class] = true end
-		if (isstring(item.ammo) and item.functions.use) then ammo[item.ammo:lower()] = true end
+		if (item.isWeapon and item.class) then registeredWeapons[item.class] = true end
+		if (isstring(item.ammo) and item.functions.use) then registeredAmmo[item.ammo:lower()] = true end
 	end
 
 	local ammoTypes = {}
 	local function AddAmmo(ammoType, amount)
 		if (not isstring(ammoType) or game.GetAmmoID(ammoType) < 0) then return end
 		ammoType = ammoType:lower()
-		if (ammo[ammoType]) then return end
+		if (registeredAmmo[ammoType]) then return end
 		ammoTypes[ammoType] = math.max(ammoTypes[ammoType] or 0, math.Clamp(amount or 1, 1, 60))
 	end
 
+	local attachments = SandSwep and SandSwep.Attachments or {}
 	local previousItem = ITEM
 	for _, entry in ipairs(weapons.GetList()) do
 		local class = entry.ClassName
-		if (not entry.Spawnable or entry.AdminOnly or not class or excludedBases[class]) then continue end
+		if (not entry.Spawnable or not class) then continue end
 
 		local swep = weapons.Get(class)
-		if (not swep or not swep.IsSandSwep or swep.IsSandRTBR or not swep.SetMags or swep.AdminOnly) then continue end
+		if (not swep or not swep.IsSandSwep or not swep.SetMags or swep.AdminOnly) then continue end
 
-		if (not registered[class]) then
-			local id = "sandstorm_" .. class
-			if (not ix.item.list[id]) then
-				local item = ix.item.Register(id, "base_sandstorm_weapons", false, nil, true)
-				item.plugin = self.uniqueID
-				item.class = class
-				item.name = swep.PrintName or class
-				item.description = isstring(swep.Description) and swep.Description ~= "" and swep.Description or item.name
-				item.category = "Sandstorm - " .. (swep.SubCategory or "Weapons")
-				item.weaponCategory = swep.Slot == 0 and "melee" or swep.Slot == 1 and "sidearm"
-					or swep.StripWhenEmpty and "throwable" or "Primary"
-				if (isstring(swep.WorldModel) and file.Exists(swep.WorldModel, "GAME")) then
-					item.model = swep.WorldModel
-				end
+		local id = "sandstorm_" .. class
+		if (not registeredWeapons[class] and not ix.item.list[id]) then
+			local item = ix.item.Register(id, "base_sandstorm_weapons", false, nil, true)
+			item.plugin = self.uniqueID
+			item.class = class
+			item.name = swep.PrintName or class
+			item.description = isstring(swep.Description) and swep.Description ~= "" and swep.Description or item.name
+			local category = isstring(swep.SubCategory) and swep.SubCategory or "Weapons"
+			item.category = "Sandstorm - " .. category
+			item.weaponCategory = swep.Slot == 0 and "melee" or swep.Slot == 1 and "sidearm"
+				or swep.StripWhenEmpty and "throwable" or "Primary"
+			if (isstring(swep.WorldModel) and file.Exists(swep.WorldModel, "GAME")) then
+				item.model = swep.WorldModel
 			end
 		end
 
@@ -122,10 +120,11 @@ function PLUGIN:RegisterWeapons()
 		if (swep.Secondary) then AddAmmo(swep.Secondary.Ammo, swep.Secondary.ClipSize) end
 		for _, slot in pairs(swep.AttachmentSlots or {}) do
 			for _, attachment in ipairs(slot.Attachments or {}) do
-				local definition = SandSwep and SandSwep.Attachments and SandSwep.Attachments[attachment]
-				if (definition and definition.GL) then
-					local settings = istable(definition.GL) and definition.GL or {}
-					AddAmmo(settings.Ammo or (swep.GLDefaults and swep.GLDefaults.Ammo), 3)
+				local definition = attachments[attachment]
+				local launcher = definition and definition.GL
+				if (launcher) then
+					local ammoType = istable(launcher) and launcher.Ammo
+					AddAmmo(ammoType or (swep.GLDefaults and swep.GLDefaults.Ammo), 3)
 				end
 			end
 		end
@@ -167,8 +166,7 @@ end
 
 if (SERVER) then
 	function PLUGIN:PlayerDeath(client)
-		local character = client:GetCharacter()
-		if (not character) then return end
+		if (not client:GetCharacter()) then return end
 
 		for _, weapon in ipairs(client:GetWeapons()) do
 			local item = weapon.ixItem

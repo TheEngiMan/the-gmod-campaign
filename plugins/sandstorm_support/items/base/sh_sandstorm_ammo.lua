@@ -3,7 +3,7 @@ ITEM.name = "Sandstorm Ammunition"
 ITEM.description = "Contains %s rounds."
 ITEM.category = "Ammunition"
 
--- The actual ammo type is supplied by the mounted weapon pack.
+-- Sandstorm registers its ammo types before the generated items use them.
 function ITEM:OnRegistered()
 end
 
@@ -19,9 +19,6 @@ local function HasGrenadeLauncher(client, ammoType)
 end
 
 ITEM.functions.use = {
-	name = "Load",
-	tip = "useTip",
-	icon = "icon16/add.png",
 	OnRun = function(item)
 		local client = item.player
 		local ammoType = game.GetAmmoID(item.ammo)
@@ -33,7 +30,7 @@ ITEM.functions.use = {
 
 		local rounds = item:GetData("rounds", item.ammoAmount)
 		local weapon = client:GetActiveWeapon()
-		local feedsWeapon = IsValid(weapon) and weapon.IsSandSwep and not weapon.IsSandRTBR and weapon.AbsorbReserveAmmo
+		local feedsWeapon = IsValid(weapon) and weapon.IsSandSwep and weapon.AbsorbReserveAmmo
 			and weapon:GetPrimaryAmmoType() == ammoType
 		if (feedsWeapon) then weapon:AbsorbReserveAmmo() end
 

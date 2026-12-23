@@ -96,9 +96,10 @@ function ITEM:RestoreSandstormState(weapon)
 	local glAmmo = weapon:GetGLDef() and game.GetAmmoName(weapon:GetGLAmmoType())
 	weapon:SetClip2(glAmmo and glAmmo == state.glAmmo and math.Clamp(state.gl or 0, 0, 1) or 0)
 
-	local mode = weapon:FindFireMode(state.fireMode or weapon.DefaultFireMode) or weapon:FirstFiringMode() or 1
+	local firstFiringMode = weapon:FirstFiringMode()
+	local mode = weapon:FindFireMode(state.fireMode or weapon.DefaultFireMode) or firstFiringMode or 1
 	weapon:SetFireModeIndex(mode)
-	weapon:SetLastFireModeIndex(weapon:FindFireMode(state.lastFireMode) or weapon:FirstFiringMode() or mode)
+	weapon:SetLastFireModeIndex(weapon:FindFireMode(state.lastFireMode) or firstFiringMode or mode)
 end
 
 function ITEM:Equip(client, noSelect, noSound)
@@ -106,7 +107,7 @@ function ITEM:Equip(client, noSelect, noSound)
 
 	local character = client:GetCharacter()
 	local swep = weapons.Get(self.class)
-	if (not character or not swep or not swep.IsSandSwep or swep.IsSandRTBR or not swep.SetMags) then
+	if (not character or not swep or not swep.IsSandSwep or not swep.SetMags) then
 		client:Notify("This Sandstorm weapon is unavailable.")
 		return false
 	end

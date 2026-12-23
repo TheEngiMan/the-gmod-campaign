@@ -1,9 +1,0 @@
-"Refract"
-{
-	"$model" "1"
-	"$translucent" "1"
-	"$ignorez" "1"
-	"$refractamount" "0"
-	"$normalmap" "effects/combine_overlay_normal"
-	"$refracttinttexture" "effects/soldier_overlay"
-}

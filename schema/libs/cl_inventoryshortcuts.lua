@@ -92,30 +92,50 @@ local function Move(source, target, one)
 	return true
 end
 
+local function RunDefaultItemAction(item)
+	if (Schema:GetEquipmentSlot(item)
+		and ix.item.RunInventoryEquipmentAction(item, not item:GetData("equip", false))) then return true end
+
+	local onlyAction
+	for _, action in ipairs(ix.item.GetInventoryActions(item, item.invID)) do
+		if (not action.options and action.key ~= "drop" and action.key ~= "take") then
+			if (action.key:lower() == "use") then
+				action.run()
+				return true
+			end
+			onlyAction = onlyAction == nil and action or false
+		end
+	end
+	if (onlyAction) then
+		onlyAction.run()
+		return true
+	end
+	return onlyAction
+end
+
+local function RunItemShortcut(item, code)
+	if (code ~= MOUSE_LEFT or not RunDefaultItemAction(item)) then
+		ix.item.OpenInventoryItemMenu(item, vgui.GetHoveredPanel(), item.invID)
+	end
+	return true
+end
+
 local function Click(cell, code)
 	if (not cell or hook.Run("CanPlayerViewInventory") == false) then return end
 	local item = cell.item
 	if (code == MOUSE_MIDDLE and item) then
-		ix.item.OpenInventoryItemMenu(item, vgui.GetHoveredPanel(), cell.inventory.id)
-		return true
+		return RunItemShortcut(item, code)
 	end
 	if (code ~= MOUSE_LEFT and code ~= MOUSE_RIGHT) then return end
 	if (pending) then return true end
 	itemClick = nil
-	if (IsShiftDown()) then
-		if (not item) then return true end
-		if (SameCell(cell, cursor)) then return true end
-		local character = LocalPlayer():GetCharacter()
-		local inventory = character and character:GetInventory()
-		local storage = IsValid(ix.gui.openedStorage)
-		local equipped = item:GetData("equip", false)
-		if (not storage and inventory and (cell.inventory == inventory or inventory:GetItemByID(item.id) == item)
-			and (equipped or Schema:GetEquipmentSlot(item))) then
-			ix.item.RunInventoryEquipmentAction(item, not equipped)
-		elseif (storage and not equipped) then
-			Send(shortcuts.quickMove, cell, cursor)
+	if (item and IsShiftDown()) then
+		if (code == MOUSE_RIGHT) then return RunItemShortcut(item, code) end
+		if (IsValid(ix.gui.openedStorage) and not item:GetData("equip", false)) then
+			if (not SameCell(cell, cursor)) then Send(shortcuts.quickMove, cell, cursor) end
+			return true
 		end
-		return true
+		if (not cursor) then return RunItemShortcut(item, code) end
 	end
 
 	if (cursor) then
@@ -130,6 +150,16 @@ end
 
 function Schema:PressInventoryShortcut(grid, x, y, code)
 	return Click(GetGridCell(grid, x, y), code)
+end
+
+function Schema:PressEquippedItemShortcut(item, code)
+	if (not item) then return end
+	if (code ~= MOUSE_MIDDLE and not (IsShiftDown() and (code == MOUSE_LEFT or code == MOUSE_RIGHT))) then return end
+	if (not pending and hook.Run("CanPlayerViewInventory") ~= false) then
+		itemClick = nil
+		return RunItemShortcut(item, code)
+	end
+	return true
 end
 
 function Schema:GetInventoryShortcutItem()
@@ -155,25 +185,11 @@ function Schema:ClickInventoryItem(icon, openMenu)
 	end
 	itemClick = nil
 
-	if (self:GetEquipmentSlot(item)) then
-		return ix.item.RunInventoryEquipmentAction(item, not item:GetData("equip", false))
-	end
-	local onlyAction
-	for _, action in ipairs(ix.item.GetInventoryActions(item, item.invID)) do
-		if (not action.options and action.key ~= "drop" and action.key ~= "take") then
-			if (action.key:lower() == "use") then
-				action.run()
-				return true
-			end
-			onlyAction = onlyAction == nil and action or false
-		end
-	end
-	if (onlyAction) then
-		onlyAction.run()
-	elseif (openMenu) then
+	local ran = RunDefaultItemAction(item)
+	if (not ran and openMenu) then
 		ix.item.OpenInventoryItemMenu(item, icon, item.invID)
 	end
-	return openMenu or onlyAction ~= nil
+	return openMenu or ran ~= nil
 end
 
 function Schema:IsShortcutCursorSource(inventory, x, y)

@@ -500,6 +500,7 @@ local superheavyEquipSound = "keeper_ultima.wav"
 local footstepSurfaces = {
 	{"metalgrate", "metal_walkway"},
 	{"metalwalkway", "metal_walkway"},
+	{"metal", "metal_solid"},
 	{"concrete", "concrete"},
 	{"gravel", "gravel"},
 	{"dirt", "dirt"},
@@ -554,7 +555,7 @@ function PLUGIN:PlayerFootstep(client, position, foot, soundName, volume)
 	if (not Schema:IsWearingSuperheavyArmor(client)) then return end
 
 	local surface = soundName:lower():gsub("_", "")
-	local material = "metal_solid"
+	local material = "dirt"
 	for _, entry in ipairs(footstepSurfaces) do
 		if (surface:find(entry[1], 1, true)) then
 			material = entry[2]

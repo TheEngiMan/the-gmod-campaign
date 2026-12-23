@@ -1,10 +1,10 @@
 local nativeHUD = GetConVar("cl_sandswep_hud")
 local drawHUD = GetConVar("cl_drawhud")
 local fallbackHUD = CreateClientConVar("cl_ix_sandstorm_ammo", "1", true, false,
-	"show helix ammo when ss hud off.")
+	"Show the Helix ammo display when the Sandstorm HUD is off.")
 
 local function IsSandstormWeapon(weapon)
-	return IsValid(weapon) and weapon.IsSandSwep and not weapon.IsSandRTBR and weapon.GetSpareRounds
+	return IsValid(weapon) and weapon.IsSandSwep and weapon.GetSpareRounds
 end
 
 local function HasNativeHUD()
@@ -27,10 +27,10 @@ function PLUGIN:HUDPaint()
 	if (not IsSandstormWeapon(weapon) or weapon.NoAmmo or weapon.DrawAmmo == false) then return end
 	if (hook.Run("ShouldDrawSandstormAmmoHUD", weapon) == false) then return end
 
-	local mode = weapon:GetFireModeName()
+	local launcherActive = weapon:GetGLMode() and weapon:GetGLDef()
+	local mode = launcherActive and "Launcher" or weapon:GetFireModeName()
 	local ammo
-	if (weapon:GetGLMode() and weapon:GetGLDef()) then
-		mode = "Launcher"
+	if (launcherActive) then
 		ammo = ("%d / %d"):format(math.max(weapon:Clip2(), 0), weapon:GetGLReserve())
 	elseif (weapon.HideExactAmmo) then
 		local count = weapon:GetMagCount()
