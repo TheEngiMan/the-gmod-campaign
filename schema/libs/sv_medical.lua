@@ -1,3 +1,67 @@
+local healthPickupItems = {
+	item_healthkit = "medkit",
+	item_healthvial = "health_vial"
+}
+
+local function ReplaceHealthPickup(entity, uniqueID)
+	if (not IsValid(entity) or entity:IsMarkedForDeletion()) then return end
+
+	ix.item.Instance(0, uniqueID, {}, 1, 1, function(item)
+		if (not IsValid(entity) or entity:IsMarkedForDeletion()) then
+			item:Remove()
+			return
+		end
+
+		local replacement = item:Spawn(entity:GetPos(), entity:GetAngles())
+		if (not IsValid(replacement)) then
+			entity.ixMedicalPickupPending = nil
+			item:Remove()
+			return
+		end
+
+		replacement:SetName(entity:GetName())
+		local parent = entity:GetParent()
+		if (IsValid(parent)) then replacement:SetParent(parent) end
+
+		local physics = replacement:GetPhysicsObject()
+		if (IsValid(physics)) then physics:SetVelocity(entity:GetVelocity()) end
+
+		undo.ReplaceEntity(entity, replacement)
+		cleanup.ReplaceEntity(entity, replacement)
+		entity:Remove()
+	end)
+end
+
+local function QueueHealthPickup(entity)
+	if (not IsValid(entity) or entity.ixMedicalPickupPending) then return end
+
+	local uniqueID = healthPickupItems[entity:GetClass()]
+	if (not uniqueID or not ix.item.list[uniqueID]) then return end
+
+	entity.ixMedicalPickupPending = true
+	-- Map keyvalues and physics are initialized after OnEntityCreated.
+	timer.Simple(0, function()
+		ReplaceHealthPickup(entity, uniqueID)
+	end)
+end
+
+function Schema:PostLoadData()
+	self.medicalPickupsReady = true
+	for class in pairs(healthPickupItems) do
+		for _, entity in ipairs(ents.FindByClass(class)) do
+			QueueHealthPickup(entity)
+		end
+	end
+end
+
+function Schema:OnEntityCreated(entity)
+	if (self.medicalPickupsReady) then QueueHealthPickup(entity) end
+end
+
+function Schema:PlayerCanPickupItem(_, entity)
+	if (entity.ixMedicalPickupPending) then return false end
+end
+
 local function SpendDose(weapon, dose)
 	if (not dose) then return end
 	weapon.ixSpentMedicalDose = dose

@@ -316,6 +316,7 @@ else
         icon:InvalidateLayout(true)
 
         icon:SetModel((item.GetModel and item:GetModel()) or item.model,(item.GetSkin and item:GetSkin()) or item.skin)
+        if (item.RebuildSandstormSpawnIcon) then item:RebuildSandstormSpawnIcon(icon) end
         --icon:SetText( name )
         local tooltiptodisplay = name .. " (" .. uniqueID .. ")\n\n"
         local displaylooper = 1
@@ -379,7 +380,9 @@ else
 
             local refreshOption = menu:AddOption("Refresh Icon", function()
                 if IsValid(icon) then
-                    icon:RebuildSpawnIcon()
+                    if (not item.RebuildSandstormSpawnIcon or not item:RebuildSandstormSpawnIcon(icon, true)) then
+                        icon:RebuildSpawnIcon()
+                    end
                 end
             end)
             refreshOption:SetIcon("icon16/arrow_refresh.png")

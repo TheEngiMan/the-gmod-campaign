@@ -13,6 +13,26 @@ local function Slot(category)
 end
 
 if (CLIENT) then
+	local renderedSpawnIcons = {}
+
+	function ITEM:RebuildSandstormSpawnIcon(icon, force)
+		local camera = self.iconCam
+		if (not camera) then return end
+
+		local width, height = icon:GetSize()
+		local key = table.concat({icon:GetModelName(), icon:GetSkinID(), icon:GetBodyGroup(), width, height}, ":")
+		if (force or not renderedSpawnIcons[key]) then
+			renderedSpawnIcons[key] = true
+			icon:RebuildSpawnIconEx({
+				cam_pos = camera.pos,
+				cam_ang = camera.ang,
+				cam_fov = camera.fov
+			})
+		end
+
+		return true
+	end
+
 	function ITEM:PopulateTooltip(tooltip)
 		if (self:GetData("equip")) then
 			tooltip:GetRow("name"):SetBackgroundColor(derma.GetColor("Success", tooltip))

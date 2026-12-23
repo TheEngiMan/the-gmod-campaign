@@ -725,6 +725,10 @@ function PANEL:RefreshSelection()
 		self.preview:SetModel(model, skin, bodygroups)
 	end
 
+	if (item and item.RebuildSandstormSpawnIcon) then
+		item:RebuildSandstormSpawnIcon(self.preview)
+	end
+
 	self.previewModel = model
 	self.previewSkin = skin
 	self.previewBodygroups = bodygroups
