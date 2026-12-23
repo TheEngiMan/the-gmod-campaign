@@ -481,6 +481,8 @@ function PANEL:BuildInspector()
 		palette.DrawTile(0, 0, width, height, slotColor)
 
 		local item = self.selectedItem
+		if (item and item.PaintSandstormSpawnMenuIcon and item:PaintSandstormSpawnMenuIcon(panel)) then return end
+
 		local icon = item and item.exRender and ikon:GetIcon(item.uniqueID)
 		panel.Icon:SetVisible(not icon)
 

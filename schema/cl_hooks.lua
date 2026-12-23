@@ -204,6 +204,10 @@ local eliteOverlay = ix.util.GetMaterial("effects/elite_overlay")
 local scannerFirstPerson = false
 
 function Schema:RenderScreenspaceEffects()
+	local client = LocalPlayer()
+	local character = IsValid(client) and client:GetCharacter()
+	local firstPerson = character and client:Alive() and client:GetViewEntity() == client
+		and not ix.option.Get("thirdpersonEnabled", false) and not self:IsCameraViewActive()
 	local colorModify = {}
 	colorModify["$pp_colour_colour"] = 0.6
 
@@ -218,15 +222,18 @@ function Schema:RenderScreenspaceEffects()
 	if (scannerFirstPerson) then
 		COLOR_BLACK_WHITE["$pp_colour_brightness"] = 0.05 + math.sin(RealTime() * 10) * 0.01
 		colorModify = COLOR_BLACK_WHITE
+	elseif (firstPerson) then
+		local tint = client:GetLocalVar("outfitVisionTint")
+		if (tint) then
+			colorModify["$pp_colour_addr"] = tint.x
+			colorModify["$pp_colour_addg"] = tint.y
+			colorModify["$pp_colour_addb"] = tint.z
+		end
 	end
 
 	DrawColorModify(colorModify)
 
-	local client = LocalPlayer()
-	local character = IsValid(client) and client:GetCharacter()
-
-	if (character and client:Alive() and client:IsCombine() and client:GetViewEntity() == client
-		and not ix.option.Get("thirdpersonEnabled", false) and not self:IsCameraViewActive()) then
+	if (firstPerson and client:IsCombine()) then
 		local overlay = metropoliceOverlay
 
 		if (client:Team() == FACTION_OTA) then

@@ -157,7 +157,7 @@ function PLUGIN:InitPostEntity()
 
 	if (CLIENT) then
 		for _, item in pairs(ix.item.list) do
-			if (item.isSandstormWeapon and not item.iconCam) then
+			if (item.isSandstormWeapon and not item.iconCam and not item:GetSandstormSpawnMenuIcon()) then
 				item.iconCam = GetWeaponIconCamera(item.model)
 			end
 		end

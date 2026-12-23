@@ -7,3 +7,4 @@ ITEM.outfitHandsModel = "models/player/mykhail_kozak/proximitysuitarms.mdl"
 ITEM.fireResistance = 1
 ITEM.noAfterburn = true
 ITEM.moveSpeedMultiplier = 0.8
+ITEM.outfitVisionTint = Vector(0.085, 0.035, 0)

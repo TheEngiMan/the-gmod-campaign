@@ -395,6 +395,7 @@ else
             menu:Open()
         end
         function icon:PaintOver(iwd,ihg)
+            if (item.PaintSandstormSpawnMenuIcon) then item:PaintSandstormSpawnMenuIcon(self) end
             iwd = iwd + 0
             ihg = ihg + 0
             local color2drawwith = ix.config.Get("color",Color(255,255,255,255))

@@ -222,6 +222,7 @@ local function UpdateIcon(icon, item)
 		icon.shortcutModel, icon.shortcutSkin = model, skin
 		icon:SetModel(model, skin)
 	end
+	if (item.PaintSandstormSpawnMenuIcon and item:PaintSandstormSpawnMenuIcon(icon)) then return end
 	if (item.RebuildSandstormSpawnIcon) then item:RebuildSandstormSpawnIcon(icon) end
 	local texture = item.exRender and ikon and ikon:GetIcon(item.uniqueID)
 	icon.Icon:SetVisible(not texture)

@@ -69,6 +69,7 @@ function Schema:EquipModelOutfit(client, item)
 	client.ixModelOutfit = outfit
 	ApplyOutfitAppearance(client, outfit)
 	client:SetNetVar("outfitSpeedMultiplier", item.moveSpeedMultiplier)
+	client:SetLocalVar("outfitVisionTint", item.outfitVisionTint)
 	if (item.noAfterburn and client:IsOnFire()) then client:Extinguish() end
 	return true
 end
@@ -79,6 +80,7 @@ function Schema:RemoveModelOutfit(client, item)
 
 	client.ixModelOutfit = nil
 	client:SetNetVar("outfitSpeedMultiplier", nil)
+	client:SetLocalVar("outfitVisionTint", nil)
 	if (outfit.character == client:GetCharacter() and client:GetModel() == outfit.model) then
 		RestoreOutfitAppearance(client, outfit)
 		if (client:Alive()) then client:SetupHands() end

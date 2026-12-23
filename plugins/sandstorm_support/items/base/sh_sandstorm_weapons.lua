@@ -13,7 +13,55 @@ local function Slot(category)
 end
 
 if (CLIENT) then
+	local spawnMenuIcons = {}
 	local renderedSpawnIcons = {}
+	local paintWeaponStatus = ix.item.base.base_weapons.PaintOver
+
+	function ITEM:GetSandstormSpawnMenuIcon()
+		local class = self.class
+		local material = spawnMenuIcons[class]
+		if (material ~= nil) then return material or nil end
+
+		local path = "sandswep/hud/weapons/icon/" .. class
+		if (file.Exists("materials/" .. path .. ".vmt", "GAME")) then
+			material = Material(path, "smooth")
+		end
+
+		if (not material or material:IsError()) then
+			local entry = list.Get("Weapon")[class]
+			local path = entry and entry.IconOverride or ("entities/" .. class .. ".png")
+			material = Material(path, "smooth")
+			if (material:IsError()) then
+				material = Material(path:Replace("entities/", "VGUI/entities/"):Replace(".png", ""), "smooth")
+			end
+		end
+
+		spawnMenuIcons[class] = not material:IsError() and material or false
+		return spawnMenuIcons[class] or nil
+	end
+
+	function ITEM:PaintSandstormSpawnMenuIcon(icon)
+		local material = self:GetSandstormSpawnMenuIcon()
+		if (not material) then return end
+
+		local image = icon.Icon
+		local x, y = image:GetPos()
+		local width, height = image:GetSize()
+		local materialWidth, materialHeight = material:Width(), material:Height()
+		local scale = math.min(width / materialWidth, height / materialHeight)
+		local drawWidth, drawHeight = materialWidth * scale, materialHeight * scale
+
+		if (image:IsVisible()) then image:SetVisible(false) end
+		surface.SetMaterial(material)
+		surface.SetDrawColor(255, 255, 255, 255)
+		surface.DrawTexturedRect(x + (width - drawWidth) * 0.5, y + (height - drawHeight) * 0.5, drawWidth, drawHeight)
+		return true
+	end
+
+	function ITEM:PaintOver(item, width, height, hideStatusMarker)
+		item:PaintSandstormSpawnMenuIcon(self)
+		paintWeaponStatus(self, item, width, height, hideStatusMarker)
+	end
 
 	function ITEM:RebuildSandstormSpawnIcon(icon, force)
 		local camera = self.iconCam
