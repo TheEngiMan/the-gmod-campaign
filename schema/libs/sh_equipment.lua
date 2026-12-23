@@ -16,6 +16,10 @@ local function HasOutfitCategory(item, category)
 	return categories == category or (istable(categories) and table.HasValue(categories, category))
 end
 
+function Schema:IsEquipmentMask(item)
+	return HasOutfitCategory(item, "face") or HasOutfitCategory(item, "mouth")
+end
+
 function Schema:GetEquipmentSlot(item)
 	if (not item.functions or not (item.functions.Equip or item.functions.AEquip)) then return end
 	if (item.uniqueID == "long_jump_module") then return "hevModule" end

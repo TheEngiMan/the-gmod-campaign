@@ -43,13 +43,15 @@ function Schema:HUDShouldDraw(element)
 	end
 end
 
-local bloodVignette = Material("willardnetworks/nlrbleedout/bleedout-background.png", "smooth")
+local bloodVignette = Material("overlays/blood_vignette.png", "smooth")
 local coldVignette = Material("willardnetworks/hud/cold.png", "smooth")
 local bloodVignetteAlpha = 0
 local coldVignetteAlpha = 0
 local bloodVignetteStartHealth = 0.5
 local bloodVignettePeakHealth = 0.2
 local bloodVignetteMaxAlpha = 255
+local bleedingMinIntensity = 0.35
+local bleedingBlinkInterval = 1.25
 
 function Schema:HUDPaintBackground()
 	local client = LocalPlayer()
@@ -65,6 +67,8 @@ function Schema:HUDPaintBackground()
 	local healthFraction = client:Health() / math.max(client:GetMaxHealth(), 1)
 	local healthRange = bloodVignetteStartHealth - bloodVignettePeakHealth
 	local intensity = downed and 1 or math.Clamp((bloodVignetteStartHealth - healthFraction) / healthRange, 0, 1)
+	local bleeding = not downed and client:GetLocalVar("bleeding", false)
+	if (bleeding) then intensity = math.max(intensity, bleedingMinIntensity) end
 	local warmth = not downed and self:GetCampaignWarmth(character) or 1
 	local frameTime = RealFrameTime()
 	bloodVignetteAlpha = math.Approach(bloodVignetteAlpha, intensity * bloodVignetteMaxAlpha, frameTime * 200)
@@ -86,8 +90,13 @@ function Schema:HUDPaintBackground()
 
 	if (bloodVignetteAlpha >= 1 and not bloodVignette:IsError()) then
 		local tint = downed and 150 or 255
+		local alpha = bloodVignetteAlpha
+		if (bleeding) then
+			local blink = math.max(0, math.cos(RealTime() / bleedingBlinkInterval * math.pi * 2)) ^ 4
+			alpha = alpha * (1 - blink * 0.55)
+		end
 		surface.SetMaterial(bloodVignette)
-		surface.SetDrawColor(tint, tint, tint, math.Round(bloodVignetteAlpha))
+		surface.SetDrawColor(tint, tint, tint, math.Round(alpha))
 		surface.DrawTexturedRect(0, 0, width, height)
 	end
 

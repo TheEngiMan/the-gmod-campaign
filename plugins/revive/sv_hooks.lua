@@ -155,22 +155,20 @@ function PLUGIN:ClearDowned(client)
 	end
 end
 
-local function RestoreRevivedWeapon(client, state)
+local function SelectReviveHands(client, state)
 	if (not IsValid(client) or client.ixReviveWeaponState ~= state) then return end
 	client.ixReviveWeaponState = nil
 	if (not client:Alive() or client:GetCharacter() ~= state.character or client.ixCampaignDowned
 		or IsValid(client.ixRagdoll)) then return end
 
-	local weapon = state.weaponClass and client:GetWeapon(state.weaponClass)
-	if (not IsValid(weapon)) then weapon = client:GetWeapon("ix_hands") end
-	if (not IsValid(weapon)) then weapon = client:GetWeapon("ix_vorthands") end
-	if (not IsValid(weapon)) then weapon = client:GetWeapons()[1] end
-	if (IsValid(weapon) and not weapon.IsSuit) then
-		-- A restored SWEP needs a normal deploy after the first-person camera is released.
-		client:SetActiveWeapon(NULL)
-		client:SelectWeapon(weapon:GetClass())
-		client:DrawViewModel(true)
-	end
+	-- Deploy hands after the first-person camera is released.
+	client:SetActiveWeapon(NULL)
+	local class = FACTION_VORT and client:Team() == FACTION_VORT and "ix_vorthands" or "ix_hands"
+	local hands = client:GetWeapon(class)
+	if (not IsValid(hands)) then hands = client:Give(class, true) end
+	if (not IsValid(hands)) then return end
+	if (client:GetActiveWeapon() ~= hands) then client:SelectWeapon(class) end
+	client:DrawViewModel(true)
 end
 
 function PLUGIN:Revive(client, healthFraction)
@@ -185,15 +183,11 @@ function PLUGIN:Revive(client, healthFraction)
 	self:ClearDowned(client)
 	client:SetHealth(math.max(1, math.ceil(client:GetMaxHealth() * (healthFraction or reviveHealthFraction))))
 	client:SetRagdolled(false)
-	local weapon = client:GetActiveWeapon()
-	if (not state.weaponClass and IsValid(weapon) and not weapon.IsSuit) then
-		state.weaponClass = weapon:GetClass()
-	end
 	client:SetActiveWeapon(NULL)
 	client.ixReviveWeaponState = state
-	local function RestoreWeapon() RestoreRevivedWeapon(client, state) end
-	if (wasDivine or not hook.Run("PlayReviveGetUp", client, state, RestoreWeapon)) then
-		RestoreWeapon()
+	local function SelectHands() SelectReviveHands(client, state) end
+	if (wasDivine or not hook.Run("PlayReviveGetUp", client, state, SelectHands)) then
+		SelectHands()
 	end
 	self:ClearBleeding(client)
 	hook.Run("OnPlayerRevived", client, state, wasDivine)
@@ -290,16 +284,6 @@ function PLUGIN:BeginDowned(client, state)
 	if (client:InVehicle()) then client:ExitVehicle() end
 	client:Extinguish()
 	hook.Run("PrePlayerDowned", client, state)
-	local weapon = client:GetActiveWeapon()
-	if (not IsValid(weapon)) then
-		local animation = client:GetNW2Entity("bm_fp_animation")
-		weapon = IsValid(animation) and animation.MyWeapon
-	end
-	if (IsValid(weapon) and not weapon.IsSuit) then
-		state.weaponClass = weapon:GetClass()
-	elseif (client.ixReviveWeaponState) then
-		state.weaponClass = client.ixReviveWeaponState.weaponClass
-	end
 	client.ixReviveWeaponState = nil
 	self:CreateDownedBody(client, state)
 	client:SetHealth(0)
