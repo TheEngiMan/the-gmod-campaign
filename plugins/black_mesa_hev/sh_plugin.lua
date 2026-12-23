@@ -551,7 +551,7 @@ for _, path in ipairs(file.Find("sound/armors/step_*.wav", "GAME")) do
 	resource.AddFile("sound/armors/" .. path)
 end
 
-function PLUGIN:PlayerFootstep(client, position, foot, soundName, volume)
+function PLUGIN:PlayerFootstep(client, _, _, soundName, volume)
 	if (not Schema:IsWearingSuperheavyArmor(client)) then return end
 
 	local surface = soundName:lower():gsub("_", "")
@@ -563,7 +563,10 @@ function PLUGIN:PlayerFootstep(client, position, foot, soundName, volume)
 		end
 	end
 
-	client:EmitSound("armors/step_" .. material .. "_" .. math.random(1, 6) .. ".wav", 75, 100, volume)
+	client:EmitSound("armors/step_" .. material .. "_" .. math.random(1, 6) .. ".wav", 75, 100, math.min(volume * 1.5, 1))
+	local recipients = RecipientFilter()
+	recipients:AddPlayer(client)
+	util.ScreenShake(client:WorldSpaceCenter(), 0.18, 10, 0.12, 96, false, recipients)
 	return true
 end
 
@@ -594,9 +597,8 @@ function PLUGIN:BlackMesaArmorPickup(client, armor)
 end
 
 function PLUGIN:IsEquipmentAnimationPlaying(client)
-	local activeWeapon = client:GetActiveWeapon()
-	if (IsValid(client:GetWeapon("weapon_guard_vest")) or (IsValid(activeWeapon) and activeWeapon.IsSuit)) then
-		return true
+	for _, weapon in ipairs(client:GetWeapons()) do
+		if (weapon.IsSuit) then return true end
 	end
 end
 

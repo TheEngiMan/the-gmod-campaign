@@ -56,8 +56,6 @@ function ENT:AttachHelixSuit(client, model, charge, restoring)
 	self.ixHEVNextChatter = CurTime() + math.Rand(25, 35)
 	if (restoring) then return end
 
-	client:ScreenFade(SCREENFADE.IN, Color(0, 0, 0, 255), 2, 0.3)
-	self.ixHEVEquipFadePlayed = true
 	self:PlayBrokenVoice(self.HEVStartString .. "hzv_brokenintro.wav")
 	if (GetConVar("lima_bmbs_bootup"):GetBool()) then self:StartHelixBootup(client) end
 end

@@ -8,6 +8,17 @@ Schema.chatFontItalics = {
 	ixCampaignChatRadio = "ixCampaignChatRadioItalics"
 }
 
+function Schema:GetPlayerIcon(client)
+	local folder = "willardnetworks/chat/"
+	if (client:IsSuperAdmin()) then return folder .. "admin_chat_icon.png" end
+	if (client:IsAdmin()) then return folder .. "star.png" end
+	if (client:IsUserGroup("moderator") or client:IsUserGroup("operator")) then return folder .. "moderator.png" end
+	if (client:IsUserGroup("vip") or client:IsUserGroup("donator") or client:IsUserGroup("donor")) then
+		return folder .. "donator.png"
+	end
+	return folder .. "ooc_icon.png"
+end
+
 local speakerColors = {
 	Color(139, 184, 198),
 	Color(139, 191, 174),

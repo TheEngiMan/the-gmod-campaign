@@ -14,6 +14,7 @@ local slotIndicator = Material("icons/inventory/cmb_poly.png", "smooth")
 local fallbackModel = "models/props_junk/popcan01a.mdl"
 local slotColor = ix.campaignInventory.SlotGray(25)
 local hoverColor = ix.campaignInventory.SlotGray(33)
+ix.campaignInventory.slotHoverColor = hoverColor
 local emptyCorner = ix.campaignInventory.SlotGray(30)
 local genericCorner = Color(50, 50, 50)
 local armorCorner = Color(0, 30, 125)
@@ -293,7 +294,8 @@ function ix.campaignInventory.StyleGrid(grid)
 
 	grid.Paint = function(panel, width, height)
 		if (panel:GetHighlighted()) then
-			ix.campaignMenu.DrawTile(0, 0, width, height, hoverColor)
+			surface.SetDrawColor(hoverColor)
+			surface.DrawOutlinedRect(0, 0, width, height)
 		end
 	end
 

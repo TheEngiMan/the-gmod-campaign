@@ -27,7 +27,7 @@ local equipmentSlots = {
 	{key = "hands", material = "icons/icon_hands.png", row = 4, column = 1},
 	{key = "legs", material = "icons/icon_leggings.png", row = 5, column = 1},
 	{key = "feet", material = "icons/icon_feet.png", row = 6, column = 1},
-	{key = "outfit", label = "Outfit", material = "icons/icon_inventory64.png", row = 2, column = 2},
+	{key = "outfit", material = "icons/icon_inventory64.png", row = 2, column = 2},
 	{key = "vest", material = "mrp/icons/shield.png", row = 3, column = 2},
 	{key = "melee", material = "mrp/icons/knife.png", row = 4, column = 2},
 	{key = "secondary", material = "mrp/icons/pistol.png", row = 5, column = 2},
@@ -484,7 +484,6 @@ function PANEL:Init()
 		local slot = self:Add("ixDossierEquipmentSlot")
 		slot:Describe(self, definition.material)
 		slot.equipmentSlot = definition.key
-		if (definition.label) then slot:SetTooltip(definition.label) end
 		self.equipment[definition.key] = slot
 	end
 

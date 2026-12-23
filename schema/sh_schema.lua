@@ -5,7 +5,44 @@ Schema.description = "Supreme Operation"
 Schema.hideCharacterMenuLogo = true
 Schema.useNativeCrosshair = true
 
+local chatIconFolder = "willardnetworks/chat/"
+Schema.chatboxIcons = {
+	ic = "message_icon",
+	w = "whisper_icon",
+	y = "yell_icon",
+	looc = "ooc_icon",
+	pm = "pm_icon",
+	dispatch = "dispatch_icon",
+	broadcast = "broadcast_icon",
+	radio = "radio_icon",
+	radio_eavesdrop = "radio_icon",
+	radio_eavesdrop_yell = "radio_icon",
+	request = "cp_radio_icon",
+	request_eavesdrop = "cp_radio_icon",
+	connect = "connected_icon",
+	disconnect = "disconnected_icon",
+	notice = "message_icon"
+}
+for class, name in pairs(Schema.chatboxIcons) do
+	Schema.chatboxIcons[class] = chatIconFolder .. name .. ".png"
+end
+
 if (SERVER) then
+	local chatIcons = {}
+	for _, path in pairs(Schema.chatboxIcons) do
+		chatIcons[path] = true
+	end
+	for _, name in ipairs({"star", "admin_chat_icon", "moderator", "donator", "ooc_icon", "cmb_shared_icon", "ca_radio_icon"}) do
+		chatIcons[chatIconFolder .. name .. ".png"] = true
+	end
+	for path in pairs(chatIcons) do
+		resource.AddSingleFile("materials/" .. path)
+	end
+	for _, name in ipairs({"hp", "armor", "stamina", "temperatureempty", "temperaturehalf", "temperaturefull", "cold"}) do
+		resource.AddSingleFile("materials/willardnetworks/hud/" .. name .. ".png")
+	end
+	resource.AddSingleFile("materials/willardnetworks/nlrbleedout/bleedout-background.png")
+	resource.AddSingleFile("materials/willardnetworks/nlrbleedout/bleedout-icon.png")
 	for _, name in ipairs({"health", "armor", "hunger", "thirst", "speakericon"}) do
 		resource.AddFile("materials/mrp/hud/" .. name .. ".png")
 	end
@@ -14,7 +51,6 @@ if (SERVER) then
 	resource.AddFile("materials/icons/buffs/wounded.png")
 	resource.AddFile("materials/icons/inventory/cmb_poly.png")
 	resource.AddFile("materials/icons/icon_inventory64.png")
-	resource.AddFile("materials/overlays/blood_vignette.png")
 	resource.AddFile("materials/overlays/zombie_vignette.png")
 	resource.AddSingleFile("materials/effects/action_ring.png")
 	resource.AddFile("sound/helix/hl2rp/hover.mp3")

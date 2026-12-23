@@ -10,8 +10,8 @@ palette.panel = Color(16, 16, 16)
 palette.action = Color(16, 16, 16)
 
 local railColor = Color(15, 15, 16, 178)
-local railHover = Color(38, 35, 36, 225)
-local railSelected = Color(59, 43, 46, 230)
+local sectionHover = Color(38, 35, 36, 225)
+local sectionSelected = Color(59, 43, 46, 230)
 local backdrop = Color(8, 8, 9, 225)
 local tileCornerSize = 2
 
@@ -330,7 +330,10 @@ function PANEL:AddRailButton(name, text, callback, utility)
 	button:SetText("")
 	button:SetTooltip(text)
 	button:SetCursor("hand")
-	palette.SetButtonAction(button, callback)
+	palette.SetButtonAction(button, function(panel)
+		panel.pressedUntil = RealTime() + 0.12
+		return callback(panel)
+	end)
 
 	button.Paint = function(panel, width, height)
 		local active = self.activePage and self.activePage.root == name
@@ -338,7 +341,8 @@ function PANEL:AddRailButton(name, text, callback, utility)
 		local x = math.floor((width - size) * 0.5)
 		local y = math.floor((height - size) * 0.5)
 
-		palette.DrawTile(0, 0, width, height, active and railSelected or panel:IsHovered() and railHover or railColor)
+		local highlighted = active or panel:IsHovered() or (panel.pressedUntil or 0) > RealTime()
+		palette.DrawTile(0, 0, width, height, highlighted and ix.campaignInventory.slotHoverColor or railColor)
 		surface.SetDrawColor(palette.text)
 
 		if icon then
@@ -659,7 +663,7 @@ function PANEL:CreateHeader(page)
 		button.Paint = function(control, width, height)
 			local active = section == self.activePage
 
-			surface.SetDrawColor(active and railSelected or control:IsHovered() and railHover or railColor)
+			surface.SetDrawColor(active and sectionSelected or control:IsHovered() and sectionHover or railColor)
 			surface.DrawRect(0, 0, width, height)
 			draw.SimpleText(label, "ixCampaignLabel", width * 0.5, height * 0.5,
 				active and palette.accent or palette.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)

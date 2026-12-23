@@ -43,30 +43,33 @@ function Schema:HUDShouldDraw(element)
 	end
 end
 
-local bloodVignette = Material("overlays/blood_vignette.png", "smooth")
+local bloodVignette = Material("willardnetworks/nlrbleedout/bleedout-background.png", "smooth")
+local coldVignette = Material("willardnetworks/hud/cold.png", "smooth")
 local bloodVignetteAlpha = 0
+local coldVignetteAlpha = 0
 local bloodVignetteStartHealth = 0.5
 local bloodVignettePeakHealth = 0.2
 local bloodVignetteMaxAlpha = 255
-local bleedingMinIntensity = 0.35
-local bleedingBlinkInterval = 1.25
 
 function Schema:HUDPaintBackground()
 	local client = LocalPlayer()
 	local downed = IsValid(client) and client:GetLocalVar("downedUntil", 0) > 0
 	if (not downed and self:IsCameraViewActive()) then return true end
-	if (not IsValid(client) or not client:GetCharacter() or (not downed and not client:Alive())) then
+	local character = IsValid(client) and client:GetCharacter()
+	if (not character or (not downed and not client:Alive())) then
 		bloodVignetteAlpha = 0
+		coldVignetteAlpha = 0
 		return
 	end
 
 	local healthFraction = client:Health() / math.max(client:GetMaxHealth(), 1)
 	local healthRange = bloodVignetteStartHealth - bloodVignettePeakHealth
 	local intensity = downed and 1 or math.Clamp((bloodVignetteStartHealth - healthFraction) / healthRange, 0, 1)
-	local bleeding = not downed and client:GetLocalVar("bleeding", false)
-	if (bleeding) then intensity = math.max(intensity, bleedingMinIntensity) end
-	bloodVignetteAlpha = math.Approach(bloodVignetteAlpha, intensity * bloodVignetteMaxAlpha, RealFrameTime() * 200)
-	if (not downed and bloodVignetteAlpha < 1) then return end
+	local warmth = not downed and self:GetCampaignWarmth(character) or 1
+	local frameTime = RealFrameTime()
+	bloodVignetteAlpha = math.Approach(bloodVignetteAlpha, intensity * bloodVignetteMaxAlpha, frameTime * 200)
+	coldVignetteAlpha = math.Approach(coldVignetteAlpha, (1 - warmth) * 255, frameTime * 140)
+	if (not downed and bloodVignetteAlpha < 1 and coldVignetteAlpha < 1) then return end
 
 	-- Draw the injury effect over Helix's dark vignette, before the HUD foreground.
 	hook.ixCall("HUDPaintBackground", gmod.GetGamemode())
@@ -75,17 +78,16 @@ function Schema:HUDPaintBackground()
 	if (downed) then
 		surface.SetDrawColor(0, 0, 0, 224)
 		surface.DrawRect(0, 0, width, height)
+	elseif (coldVignetteAlpha >= 1 and not coldVignette:IsError()) then
+		surface.SetMaterial(coldVignette)
+		surface.SetDrawColor(255, 255, 255, math.Round(coldVignetteAlpha))
+		surface.DrawTexturedRect(0, 0, width, height)
 	end
 
-	if (bloodVignetteAlpha >= 1) then
+	if (bloodVignetteAlpha >= 1 and not bloodVignette:IsError()) then
 		local tint = downed and 150 or 255
-		local alpha = bloodVignetteAlpha
-		if (bleeding) then
-			local blink = math.max(0, math.cos(RealTime() / bleedingBlinkInterval * math.pi * 2)) ^ 4
-			alpha = alpha * (1 - blink * 0.55)
-		end
 		surface.SetMaterial(bloodVignette)
-		surface.SetDrawColor(tint, tint, tint, math.Round(alpha))
+		surface.SetDrawColor(tint, tint, tint, math.Round(bloodVignetteAlpha))
 		surface.DrawTexturedRect(0, 0, width, height)
 	end
 

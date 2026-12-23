@@ -7,4 +7,3 @@ ITEM.maxArmor = 125
 ITEM.torsoResistance = 0.7
 ITEM.armResistance = 0.5
 ITEM.legResistance = 0.5
-ITEM.occupiesOutfitSlot = true

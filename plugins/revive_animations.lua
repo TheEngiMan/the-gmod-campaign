@@ -40,8 +40,8 @@ PLUGIN.PlayerDisconnected = StopAnimation
 PLUGIN.PrePlayerLoadedCharacter = StopAnimation
 PLUGIN.PlayerSpawn = StopAnimation
 
-function PLUGIN:OnPlayerRevived(client, state, wasDivine)
-	if (wasDivine or not scripted_ents.GetStored("bm_fp_animation")
+function PLUGIN:PlayReviveGetUp(client, state, onFinished)
+	if (not scripted_ents.GetStored("bm_fp_animation")
 		or not scripted_ents.GetStored("bm_fp_animation_bonemerge")) then
 		return
 	end
@@ -49,17 +49,17 @@ function PLUGIN:OnPlayerRevived(client, state, wasDivine)
 	-- Let the ragdoll's removal callback finish positioning and equipping the player.
 	client.ixPendingGetUp = state
 	timer.Simple(engine.TickInterval(), function()
-		if (not IsValid(client) or client.ixPendingGetUp ~= state) then return end
+		if (not IsValid(client) or client.ixPendingGetUp ~= state) then return onFinished() end
 		client.ixPendingGetUp = nil
 		if (not client:Alive() or client:GetCharacter() ~= state.character or client.ixCampaignDowned
-			or IsValid(client.ixRagdoll) or client:InVehicle()) then return end
+			or IsValid(client.ixRagdoll) or client:InVehicle()) then return onFinished() end
 
 		-- The ragdoll's origin can be above the floor when Helix restores the player.
 		local position = FindGetUpPosition(client)
-		if (not position) then return end
+		if (not position) then return onFinished() end
 
 		local animation = ents.Create("bm_fp_animation")
-		if (not IsValid(animation)) then return end
+		if (not IsValid(animation)) then return onFinished() end
 
 		client:SetPos(position)
 		client:SetLocalVelocity(vector_origin)
@@ -71,6 +71,10 @@ function PLUGIN:OnPlayerRevived(client, state, wasDivine)
 		-- The numbered get-ups play without the damage animation's item drop.
 		animation.AnimType = "fall" .. math.random(1, 3)
 		animation.IsRevive = true
-		animation:StartIntro(client)
+		if (not animation:StartIntro(client)) then return onFinished() end
+		animation:CallOnRemove("ixReviveWeapon", function()
+			timer.Simple(0, onFinished)
+		end)
 	end)
+	return true
 end

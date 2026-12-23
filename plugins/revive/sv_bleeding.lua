@@ -1,5 +1,6 @@
 local bulletTypes = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SNIPER)
-local healthLossPercent = {3, 5, 7}
+local healthLossPercent = 3
+local tickIntervals = {3, 2, 1}
 local ticksPerStage = 3
 local decalStartOffset = Vector(0, 0, 8)
 local decalEndOffset = Vector(0, 0, 128)
@@ -14,6 +15,7 @@ function PLUGIN:ClearBleeding(client)
 	client.ixCampaignBleeding = nil
 	timer.Remove(BleedingTimer(client))
 	client:SetLocalVar("bleeding", nil)
+	client:SetLocalVar("bleedingInterval", nil)
 end
 
 function PLUGIN:StartBleeding(client, attacker, inflictor)
@@ -31,7 +33,9 @@ function PLUGIN:StartBleeding(client, attacker, inflictor)
 	client:SetLocalVar("bleeding", true)
 	local name = BleedingTimer(client)
 	local ticks = 0
-	timer.Create(name, 2, 0, function()
+	local interval = tickIntervals[1]
+	client:SetLocalVar("bleedingInterval", interval)
+	timer.Create(name, interval, 0, function()
 		if (not IsValid(client) or client.ixCampaignBleeding ~= bleeding) then
 			timer.Remove(name)
 			return
@@ -46,18 +50,25 @@ function PLUGIN:StartBleeding(client, attacker, inflictor)
 		util.Decal("Impact.Flesh", position + decalStartOffset, position - decalEndOffset, client)
 
 		-- Carry forward hundredths of an HP for max health values that give fractional damage.
-		local stage = math.min(math.floor(ticks / ticksPerStage) + 1, #healthLossPercent)
-		local pending = client:GetMaxHealth() * healthLossPercent[stage] + bleeding.remainder
+		local pending = client:GetMaxHealth() * healthLossPercent + bleeding.remainder
 		local amount = math.floor(pending / 100)
 		bleeding.remainder = pending % 100
 		ticks = ticks + 1
-		if (amount <= 0) then return end
-
-		local health = client:Health() - amount
-		if (health <= 0) then
-			self:QueueDowned(client, bleeding.attacker, bleeding.inflictor)
-		else
+		if (amount > 0) then
+			local health = client:Health() - amount
+			if (health <= 0) then
+				self:QueueDowned(client, bleeding.attacker, bleeding.inflictor)
+				return
+			end
 			client:SetHealth(health)
+		end
+
+		local stage = math.min(math.floor(ticks / ticksPerStage) + 1, #tickIntervals)
+		local nextInterval = tickIntervals[stage]
+		if (nextInterval ~= interval) then
+			interval = nextInterval
+			timer.Adjust(name, interval, 0)
+			client:SetLocalVar("bleedingInterval", interval)
 		end
 	end)
 	hook.Run("OnPlayerStartedBleeding", client, bleeding)
