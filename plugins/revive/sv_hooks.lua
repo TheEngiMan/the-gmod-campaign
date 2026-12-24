@@ -155,19 +155,22 @@ function PLUGIN:ClearDowned(client)
 	end
 end
 
-local function SelectReviveHands(client, state)
-	if (not IsValid(client) or client.ixReviveWeaponState ~= state) then return end
+local function SelectReviveHands(client, command, state)
+	if (not client:Alive() or client:GetCharacter() ~= state.character or client.ixCampaignDowned) then
+		client.ixReviveWeaponState = nil
+		return
+	end
+	if (IsValid(client.ixRagdoll)) then return end
 	client.ixReviveWeaponState = nil
-	if (not client:Alive() or client:GetCharacter() ~= state.character or client.ixCampaignDowned
-		or IsValid(client.ixRagdoll)) then return end
 
-	-- Deploy hands after the first-person camera is released.
-	client:SetActiveWeapon(NULL)
 	local class = FACTION_VORT and client:Team() == FACTION_VORT and "ix_vorthands" or "ix_hands"
 	local hands = client:GetWeapon(class)
 	if (not IsValid(hands)) then hands = client:Give(class, true) end
 	if (not IsValid(hands)) then return end
-	if (client:GetActiveWeapon() ~= hands) then client:SelectWeapon(class) end
+
+	-- Deploy hands through the same command that could carry a previous weapon selection.
+	if (client:GetActiveWeapon() ~= hands) then client:SetActiveWeapon(NULL) end
+	command:SelectWeapon(hands)
 	client:DrawViewModel(true)
 end
 
@@ -182,12 +185,16 @@ function PLUGIN:Revive(client, healthFraction)
 	client.ixReviveProtectedUntil = CurTime() + reviveProtectionTime
 	self:ClearDowned(client)
 	client:SetHealth(math.max(1, math.ceil(client:GetMaxHealth() * (healthFraction or reviveHealthFraction))))
+	-- Leave weapon selection to the get-up flow while Helix restores the loadout.
+	if (IsValid(client.ixRagdoll)) then client.ixRagdoll.ixActiveWeapon = nil end
 	client:SetRagdolled(false)
 	client:SetActiveWeapon(NULL)
 	client.ixReviveWeaponState = state
-	local function SelectHands() SelectReviveHands(client, state) end
-	if (wasDivine or not hook.Run("PlayReviveGetUp", client, state, SelectHands)) then
-		SelectHands()
+	local function FinishGetUp()
+		if (IsValid(client) and client.ixReviveWeaponState == state) then state.getUpFinished = true end
+	end
+	if (wasDivine or not hook.Run("PlayReviveGetUp", client, state, FinishGetUp)) then
+		FinishGetUp()
 	end
 	self:ClearBleeding(client)
 	hook.Run("OnPlayerRevived", client, state, wasDivine)
@@ -379,6 +386,9 @@ function PLUGIN:PlayerUse(client, entity)
 end
 
 function PLUGIN:StartCommand(client, command)
+	local reviveState = client.ixReviveWeaponState
+	if (reviveState and reviveState.getUpFinished) then SelectReviveHands(client, command, reviveState) end
+
 	if (self:IsDowned(client)) then
 		self:StopReviveAction(client)
 		command:ClearButtons()

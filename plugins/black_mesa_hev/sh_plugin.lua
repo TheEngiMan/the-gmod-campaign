@@ -838,6 +838,8 @@ function PLUGIN:InstallLongJumpModule(client, item)
 	module:Spawn()
 	client:SetNW2Entity("BM_LONG_JUMP_MODULE", module)
 	module:DoPickUp(client)
+	-- Older Black Mesa Suits builds queue a black fade when the module attaches.
+	client:ScreenFade(bit.bor(SCREENFADE.IN, SCREENFADE.PURGE), Color(0, 0, 0, 0), 0, 0)
 	return true
 end
 
@@ -1143,6 +1145,8 @@ function PLUGIN:EquipSuit(client, item, restoring)
 	if (restoring) then ClearReservedSlots(client, item) end
 
 	suit.ixHEVItem = item
+	-- The boot weapon checks this flag before starting its screen fade.
+	suit.ixHEVEquipFadePlayed = true
 	suit.ixHEVPreviousArmor = client:Armor()
 	if (suit.SuitType == "III") then
 		suit.ixHEVPreviousMaxArmor = client:GetMaxArmor()

@@ -72,7 +72,7 @@ local function ExactAmmo(client, weapon, display, suitClass)
 	display.FireModeDiagonal = count and mode == "burst"
 	display.FireModeSpacing = mode == "auto" and 0.30 or nil
 	display.FireModeIcon = nil
-	if (mode and mode ~= "burst" and suitClass == "item_hev_mark_iv") then
+	if (count and suitClass == "item_hev_mark_iv") then
 		local defaultIcons = BlackMesaSuitsHUD.scheme.DefaultSettings().HudTextures.AmmoInv
 		display.FireModeIcon = defaultIcons[game.GetAmmoName(display.PrimaryAmmoType)]
 	end

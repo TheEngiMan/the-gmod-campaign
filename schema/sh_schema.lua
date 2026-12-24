@@ -53,7 +53,6 @@ if (SERVER) then
 	resource.AddFile("materials/icons/icon_inventory64.png")
 	resource.AddFile("materials/overlays/zombie_vignette.png")
 	resource.AddSingleFile("materials/effects/action_ring.png")
-	resource.AddSingleFile("sound/foley/inventory/choreo_foley_jacket3.wav")
 	resource.AddFile("sound/helix/hl2rp/hover.mp3")
 	resource.AddFile("sound/helix/hl2rp/click.wav")
 	resource.AddFile("sound/helix/hl2rp/mod_hover.mp3")

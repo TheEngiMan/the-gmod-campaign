@@ -1,6 +1,5 @@
-local equipmentDelay = 1
+local equipmentDelay = 0.5
 local outfitDelay = 4
-local clothingSound = "foley/inventory/choreo_foley_jacket3.wav"
 local equipmentActions = {Equip = true, AEquip = true, EquipUn = false, BUnequip = false, LowerVisor = true}
 
 function Schema:SetEquipmentProgress(client, item, equip, start, finish)
@@ -188,9 +187,6 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 				running.deferred = true
 				return true
 			end
-			if (not running.progress and (self:GetEquipmentSlot(item) == "outfit" or self:IsEquipmentMask(item))) then
-				client:EmitSound(clothingSound, 65, 100, 1, CHAN_ITEM)
-			end
 		end
 		if (running.waitingForOutfitSwap) then
 			-- The shorter delay was for removing gear that no longer blocks the outfit.
@@ -260,10 +256,6 @@ function Schema:PlayerPostThink(client)
 		request.readyAt = now + delay
 		if (request.action ~= "LowerVisor") then
 			request.progress = self:SetEquipmentProgress(client, request.item, request.equip, now, request.readyAt)
-		end
-		local playClothingSound = outfit or (not request.equip and self:IsEquipmentMask(request.item))
-		if (playClothingSound and not request.waitingForOutfitSwap) then
-			client:EmitSound(clothingSound, 65, 100, 1, CHAN_ITEM)
 		end
 	end
 	if (now < request.readyAt) then return end

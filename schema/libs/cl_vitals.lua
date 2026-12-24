@@ -19,9 +19,7 @@ local warmthIcons = {
 local bleedingIcon = Material("willardnetworks/nlrbleedout/bleedout-icon.png", "smooth")
 local lastBleedingInterval, bleedingPulseStart
 local staminaCharacter, lastStamina, staminaVisibleUntil
-local cachedCharacter, cachedVitals
-local refreshAt = 0
-local displayed = {}
+local cachedCharacter, cachedFrame, cachedVitals
 
 local function ReadNeed(client, character, key, getter)
 	local bar = ix.bar.Get(key)
@@ -35,10 +33,9 @@ local function ReadNeed(client, character, key, getter)
 end
 
 function Schema:GetCampaignVitals(client, character)
-	local now = RealTime()
-	if (cachedCharacter == character and now < refreshAt) then return cachedVitals end
-	if (cachedCharacter != character) then displayed = {} end
-	cachedCharacter, refreshAt = character, now + 0.1
+	local frame = FrameNumber()
+	if (cachedCharacter == character and cachedFrame == frame) then return cachedVitals end
+	cachedCharacter, cachedFrame = character, frame
 
 	local health, maxHealth = client:Health(), math.max(client:GetMaxHealth(), 1)
 	cachedVitals = {
@@ -81,7 +78,6 @@ function Schema:DrawCampaignMeters(rows, x, y, availableWidth, layout)
 	local palette = ix.campaignMenu
 	local size = palette.ReferenceSize
 	local width = math.min(availableWidth, size(187))
-	local blend = math.min(1, RealFrameTime() * 12)
 	if (width < 1) then return y end
 
 	local font, barOffset, barHeight, rowHeight
@@ -92,10 +88,8 @@ function Schema:DrawCampaignMeters(rows, x, y, availableWidth, layout)
 	end
 
 	for _, row in ipairs(rows) do
-		local key, label, fraction, fill, value = unpack(row)
-		fraction = math.Clamp(fraction, 0, 1)
-		local progress = Lerp(blend, displayed[key] or fraction, fraction)
-		displayed[key] = progress
+		local _, label, fraction, fill, value = unpack(row)
+		local progress = math.Clamp(fraction, 0, 1)
 		draw.SimpleText(label, font, x, y, palette.text)
 		if (value) then
 			draw.SimpleText(value, font, x + width, y, palette.muted, TEXT_ALIGN_RIGHT)
