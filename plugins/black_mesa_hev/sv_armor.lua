@@ -108,16 +108,17 @@ local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
 	local resistance = vest and vest[field]
 	if (not resistance) then return end
 
-	local absorbed = raw * resistance
 	local charge = vest:GetArmorCharge()
-	local spent = math.min(charge, absorbed)
 	local scale = 1 - resistance
+	-- Plate wear uses the vest's overall resistance after resolving the hit's coverage.
+	local plateDamage = raw * resistance * (1 - (vest.torsoResistance or 0))
+	local spent = math.min(charge, plateDamage)
 	damage:ScaleDamage(scale)
 	PlayArmorImpact(vestEntity, damage)
 	if (spent > 0) then vest:SetData("charge", charge - spent) end
 
-	-- Convert the part of the hit beyond the last plate point back to raw damage.
-	if (spent < absorbed) then DamageArmor(plugin, client, vest, raw - spent / resistance) end
+	-- Durability takes the fraction of the raw hit the remaining plates could not cover.
+	if (spent < plateDamage) then DamageArmor(plugin, client, vest, raw * (1 - spent / plateDamage)) end
 	return scale
 end
 

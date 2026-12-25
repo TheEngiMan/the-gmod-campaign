@@ -48,7 +48,7 @@ function Schema:GetCampaignVitals(client, character)
 			if (item:GetData("equip", false)) then
 				if (item.armorClass and item.maxArmor) then
 					vest = item
-				elseif (item.hevClass or (item.maxArmor or 0) > 0) then
+				elseif (not item.brokenMarkIII and (item.hevClass or (item.maxArmor or 0) > 0)) then
 					hasArmor = true
 				end
 			end

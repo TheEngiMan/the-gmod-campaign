@@ -72,7 +72,9 @@ local function AddTooltipRow(tooltip, id, text, font)
 end
 
 local function AddArmorStats(lines, item)
-	if (item.hevClass) then
+	if (item.brokenMarkIII) then
+		lines[#lines + 1] = "Charge ?"
+	elseif (item.hevClass) then
 		lines[#lines + 1] = string.format("Charge  %d", item:GetArmorCharge())
 	elseif (item.armorClass) then
 		if (item.maxArmor) then
@@ -739,12 +741,6 @@ function PANEL:RefreshSelection()
 		return
 	end
 
-	if (item and self.inspectedItem != item) then
-		self.inspector:Stop()
-		self.inspector:SetAlpha(130)
-		self.inspector:AlphaTo(255, 0.12, 0)
-	end
-
 	self.inspectedItem = item
 	self.itemRevision = revision
 	self.itemName:SetText(name:utf8upper())
@@ -924,6 +920,15 @@ function PANEL:Think()
 
 	if (now >= (self.nextGridRefresh or 0)) then
 		self.nextGridRefresh = now + 0.1
+		if (not self.inventory) then
+			local character = LocalPlayer():GetCharacter()
+			local inventory = character and character:GetInventory()
+			if (inventory) then
+				self.character, self.inventory = character, inventory
+				self.grid:SetInventory(inventory)
+				self:InvalidateLayout()
+			end
+		end
 		self:UpdateEquipmentMoves()
 		self:LayoutGrids()
 	end

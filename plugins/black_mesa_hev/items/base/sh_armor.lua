@@ -27,7 +27,7 @@ end
 
 function ITEM:GetMaxArmorDurability()
 	if (self.hevClass) then return end
-	if (self.maxArmor) then return self.maxArmor * 10 end
+	if (self.maxArmor) then return self.maxArmorDurability or self.maxArmor * 10 end
 	if (self.headResistance) then return math.Round(self.headResistance * 2000) end
 end
 

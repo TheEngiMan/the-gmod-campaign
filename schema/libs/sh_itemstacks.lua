@@ -10,7 +10,8 @@ local itemStackLimits = {
 }
 
 function Schema:GetInventoryItemStackLimit(item)
-	return item.outfitCategory and 1 or itemStackLimits[item.uniqueID] or self.inventoryStackLimit
+	if (item.outfitCategory or (item.isWeapon and item.base ~= "base_medical_weapon")) then return 1 end
+	return itemStackLimits[item.uniqueID] or self.inventoryStackLimit
 end
 
 local function SameValue(first, second)
