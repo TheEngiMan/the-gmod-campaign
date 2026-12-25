@@ -10,7 +10,7 @@ local function BleedingTimer(client)
 end
 
 function PLUGIN:ClearBleeding(client)
-	client.ixCampaignHealthBeforeDamage = nil
+	client.ixCampaignBleedingHit = nil
 	if (not client.ixCampaignBleeding) then return end
 	client.ixCampaignBleeding = nil
 	timer.Remove(BleedingTimer(client))
@@ -74,18 +74,24 @@ function PLUGIN:StartBleeding(client, attacker, inflictor)
 	hook.Run("OnPlayerStartedBleeding", client, bleeding)
 end
 
+function PLUGIN:BlackMesaArmorScaledDamage(client, scale)
+	local hit = client.ixCampaignBleedingHit
+	if (hit) then hit.armorScale = hit.armorScale * math.Clamp(scale, 0, 1) end
+end
+
 function PLUGIN:PostEntityTakeDamage(client, damage, tookDamage)
 	if (not client:IsPlayer()) then return end
-	local healthBefore = client.ixCampaignHealthBeforeDamage
-	client.ixCampaignHealthBeforeDamage = nil
-	if (not ix.config.Get("bleedingEnabled", true) or not healthBefore or not tookDamage
+	local hit = client.ixCampaignBleedingHit
+	client.ixCampaignBleedingHit = nil
+	if (not ix.config.Get("bleedingEnabled", true) or not hit or not tookDamage
 		or not client:Alive() or self:IsDowned(client)
-		or IsValid(client.ixScanner) or client:Health() >= healthBefore) then return end
+		or IsValid(client.ixScanner) or client:Health() >= hit.health) then return end
 	if (bit.band(damage:GetDamageType(), bulletTypes) == 0) then return end
 
 	local attacker = damage:GetAttacker()
 	if (not IsValid(attacker) or not (attacker:IsPlayer() or attacker:IsNPC() or attacker:IsNextBot())) then return end
-	if (math.random(100) > ix.config.Get("bleedingChance", 30)) then return end
+	local chance = ix.config.Get("bleedingChance", 30) * hit.armorScale / 100
+	if (math.random() >= chance) then return end
 
 	self:StartBleeding(client, attacker, damage:GetInflictor())
 end

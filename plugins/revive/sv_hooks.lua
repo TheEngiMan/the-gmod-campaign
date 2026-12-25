@@ -340,7 +340,7 @@ function PLUGIN:EntityTakeDamage(entity)
 		return true
 	end
 	if (entity:IsPlayer() and ix.config.Get("reviveEnabled", true)) then
-		entity.ixCampaignHealthBeforeDamage = entity:Health()
+		entity.ixCampaignBleedingHit = {health = entity:Health(), armorScale = 1}
 	end
 end
 

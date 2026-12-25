@@ -93,12 +93,13 @@ local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
 		local impactArmor = (maskResistance > 0 and maskEntity) or (helmetResistance > 0 and helmetEntity)
 		if (not impactArmor) then return end
 
-		damage:ScaleDamage((1 - helmetResistance) * (1 - maskResistance))
+		local scale = (1 - helmetResistance) * (1 - maskResistance)
+		damage:ScaleDamage(scale)
 		PlayArmorImpact(impactArmor, damage)
 
 		if (helmetResistance > 0) then DamageArmor(plugin, client, helmet, raw) end
 		if (maskResistance > 0) then DamageArmor(plugin, client, mask, raw) end
-		return
+		return scale
 	end
 
 	local field = vestResistance[hitGroup]
@@ -110,12 +111,14 @@ local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
 	local absorbed = raw * resistance
 	local charge = vest:GetArmorCharge()
 	local spent = math.min(charge, absorbed)
-	damage:ScaleDamage(1 - resistance)
+	local scale = 1 - resistance
+	damage:ScaleDamage(scale)
 	PlayArmorImpact(vestEntity, damage)
 	if (spent > 0) then vest:SetData("charge", charge - spent) end
 
 	-- Convert the part of the hit beyond the last plate point back to raw damage.
 	if (spent < absorbed) then DamageArmor(plugin, client, vest, raw - spent / resistance) end
+	return scale
 end
 
 local function CanArmorTakeDamage(client)
@@ -127,13 +130,17 @@ function PLUGIN:ScalePlayerDamage(client, hitGroup, damage)
 	if (not CanArmorTakeDamage(client) or not damage:IsDamageType(bulletTypes)) then return end
 
 	-- Resolve each bullet trace before the base gamemode scales hitgroups or combines pellets.
-	local trace = client.ixBMArmorTrace or {}
-	trace.time = CurTime()
-	trace.attacker = damage:GetAttacker()
-	trace.inflictor = damage:GetInflictor()
+	local now, attacker, inflictor = CurTime(), damage:GetAttacker(), damage:GetInflictor()
+	local trace = client.ixBMArmorTrace
+	if (not trace or trace.time ~= now or trace.attacker ~= attacker or trace.inflictor ~= inflictor) then
+		trace = {time = now, attacker = attacker, inflictor = inflictor, rawDamage = 0, remainingDamage = 0}
+		client.ixBMArmorTrace = trace
+	end
 	trace.position = damage:GetDamagePosition()
-	client.ixBMArmorTrace = trace
-	ApplyArmorDamage(self, client, damage, hitGroup, true)
+	local raw = math.max(0, damage:GetDamage())
+	local scale = ApplyArmorDamage(self, client, damage, hitGroup, true) or 1
+	trace.rawDamage = trace.rawDamage + raw
+	trace.remainingDamage = trace.remainingDamage + raw * scale
 end
 
 function PLUGIN:BlackMesaApplyDirectArmorDamage(client, damage)
@@ -144,13 +151,20 @@ function PLUGIN:BlackMesaApplyDirectArmorDamage(client, damage)
 
 		-- The combined bullet damage carries the last trace's impact position.
 		if (trace and trace.time == CurTime() and trace.attacker == damage:GetAttacker()
-			and trace.inflictor == damage:GetInflictor() and trace.position == damage:GetDamagePosition()) then return end
+			and trace.inflictor == damage:GetInflictor() and trace.position == damage:GetDamagePosition()) then
+			if (trace.rawDamage > 0) then
+				-- Pellets can hit different body parts in the same damage event.
+				hook.Run("BlackMesaArmorScaledDamage", client, trace.remainingDamage / trace.rawDamage)
+			end
+			return
+		end
 	elseif (not damage:IsDamageType(meleeTypes)) then
 		return
 	end
 
 	if (not CanArmorTakeDamage(client) or damage:GetDamage() <= 0) then return end
-	ApplyArmorDamage(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
+	local scale = ApplyArmorDamage(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
+	if (scale) then hook.Run("BlackMesaArmorScaledDamage", client, scale) end
 end
 
 function PLUGIN:GetVestForPlate(client)
