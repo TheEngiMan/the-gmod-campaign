@@ -70,9 +70,10 @@ function Schema:HUDPaintBackground()
 	local bleeding = not downed and client:GetLocalVar("bleeding", false)
 	if (bleeding) then intensity = math.max(intensity, bleedingMinIntensity) end
 	local warmth = not downed and self:GetCampaignWarmth(character) or 1
+	local coldIntensity = math.Clamp(1 - warmth * 2, 0, 1)
 	local frameTime = RealFrameTime()
 	bloodVignetteAlpha = math.Approach(bloodVignetteAlpha, intensity * bloodVignetteMaxAlpha, frameTime * 200)
-	coldVignetteAlpha = math.Approach(coldVignetteAlpha, (1 - warmth) * 255, frameTime * 140)
+	coldVignetteAlpha = math.Approach(coldVignetteAlpha, coldIntensity * 255, frameTime * 140)
 	if (not downed and bloodVignetteAlpha < 1 and coldVignetteAlpha < 1) then return end
 
 	-- Draw the injury effect over Helix's dark vignette, before the HUD foreground.

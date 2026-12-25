@@ -2,6 +2,10 @@ PLUGIN.name = "Sandstorm Weapon Support"
 PLUGIN.description = "Registers Sandstorm weapons and ammunition as Helix inventory items."
 PLUGIN.author = "Engi Man"
 
+ix.config.Add("sandstormHUDHealth", false, "Show health and armor on Sandstorm's HUD.", nil, {
+	category = "Sandstorm"
+})
+
 ix.util.Include("cl_hud.lua")
 
 -- These Sandstorm world models already render upright with the default camera.

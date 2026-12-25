@@ -1,6 +1,5 @@
-local PLUGIN = PLUGIN
 local nativeHUD = GetConVar("cl_sandswep_hud")
-local conVarMeta = FindMetaTable("ConVar")
+local nativeHealth = GetConVar("cl_sandswep_hud_health")
 local drawHUD = GetConVar("cl_drawhud")
 local fallbackHUD = CreateClientConVar("cl_ix_sandstorm_ammo", "1", true, false,
 	"Show the Helix ammo display when the Sandstorm HUD is off.")
@@ -9,27 +8,15 @@ local function IsSandstormWeapon(weapon)
 	return IsValid(weapon) and weapon.IsSandSwep and weapon.GetSpareRounds
 end
 
-local function HideNativeVitals()
-	local paint = SandSwep and SandSwep.PaintHUD
-	if (not isfunction(paint) or paint == PLUGIN.sandstormPaintHUD) then return end
+function PLUGIN:Think()
+	if (ix.plugin.unloaded[self.uniqueID]) then return end
 
-	-- Sandstorm reads this setting inside its painter. Suppress that read only during its draw.
-	PLUGIN.sandstormPaintHUD = function(...)
-		if (ix.plugin.unloaded[PLUGIN.uniqueID]) then return paint(...) end
-
-		local getBool = conVarMeta.GetBool
-		conVarMeta.GetBool = function(conVar)
-			return conVar:GetName() ~= "cl_sandswep_hud_health" and getBool(conVar)
-		end
-
-		local success, message = pcall(paint, ...)
-		conVarMeta.GetBool = getBool
-		if (not success) then error(message, 0) end
+	nativeHealth = nativeHealth or GetConVar("cl_sandswep_hud_health")
+	local enabled = ix.config.Get("sandstormHUDHealth", false)
+	if (nativeHealth and nativeHealth:GetBool() ~= enabled) then
+		nativeHealth:SetBool(enabled)
 	end
-	SandSwep.PaintHUD = PLUGIN.sandstormPaintHUD
 end
-
-HideNativeVitals()
 
 local function HasNativeHUD()
 	nativeHUD = nativeHUD or GetConVar("cl_sandswep_hud")
@@ -41,7 +28,6 @@ function PLUGIN:CanDrawAmmoHUD(weapon)
 end
 
 function PLUGIN:HUDPaint()
-	HideNativeVitals()
 	if (HasNativeHUD() or not fallbackHUD:GetBool() or not drawHUD:GetBool()) then return end
 
 	local client = LocalPlayer()

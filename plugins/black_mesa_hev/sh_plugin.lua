@@ -744,6 +744,7 @@ function PLUGIN:EquipArmor(client, item, restoring)
 	equipment[slot] = armor
 	client.ixBMArmor = equipment
 	armor:AttachArmor(client, 0, restoring)
+	armor:SetTransmitWithParent(true)
 	armor:CallOnRemove("ixBlackMesaArmor", function(removed)
 		if (not IsValid(client) or equipment[slot] ~= removed) then return end
 
@@ -1156,6 +1157,7 @@ function PLUGIN:EquipSuit(client, item, restoring)
 	suit:Spawn()
 	suit:SetNWInt("ixBMArmorItemID", item.id)
 	suit:AttachHelixSuit(client, model, math.Clamp(item:GetData("charge", 0), 0, client:GetMaxArmor()), restoring)
+	suit:SetTransmitWithParent(true)
 	client.ixHEVSuit = suit
 	UpdateSuitMovement(client)
 
@@ -1210,23 +1212,31 @@ function PLUGIN:PostPlayerLoadout(client)
 		if (not IsValid(client) or not client:Alive() or client:GetCharacter() ~= character) then return end
 
 		local inventory = character:GetInventory()
+		if (not istable(inventory)) then return end
+
 		local items = inventory:GetItems(true)
 		for _, item in pairs(items) do
 			if (item.hevClass and item:GetData("equip", false)) then
-				if (self:EquipSuit(client, item, true)) then return end
+				if (self:EquipSuit(client, item, true)) then
+					inventory:Sync(client)
+					return
+				end
 				break
 			end
 		end
+
+		local restoredArmor = false
 		for _, item in pairs(items) do
 			if (item.armorClass and item:GetData("equip", false)) then
 				-- Older loadouts could have the ballistic mask and a face garment equipped together.
 				if (Schema:GetEquipmentSlot(item) == "face" and #Schema:GetDisplacedEquipment(inventory, item) > 0) then
 					item:SetData("equip", false)
-				else
-					self:EquipArmor(client, item, true)
+				elseif (self:EquipArmor(client, item, true)) then
+					restoredArmor = true
 				end
 			end
 		end
+		if (restoredArmor) then inventory:Sync(client) end
 	end)
 end
 

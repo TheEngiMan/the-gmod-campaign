@@ -1,4 +1,13 @@
 
+local coldSounds = {
+	female = "cold/female/female1.mp3",
+	male = "cold/male/male1.mp3"
+}
+
+for _, path in pairs(coldSounds) do
+	resource.AddFile("sound/" .. path)
+end
+
 function PLUGIN:SetupTimer(client, character)
 	local steamID = client:SteamID64()
 
@@ -78,6 +87,11 @@ function PLUGIN:WarmthTick(client, character, delta)
 	local newWarmth = math.Clamp(warmth - scale * (delta / ix.config.Get("warmthLossTime", 5)), 0, 100)
 
 	character:SetWarmth(newWarmth)
+
+	if (newWarmth < 25) then
+		local coldSound = client:IsFemaleDesc() and coldSounds.female or coldSounds.male
+		client:EmitSound(coldSound, 75, 100, 1, CHAN_VOICE)
+	end
 
 	if (newWarmth == 0) then
 		local damage = ix.config.Get("warmthDamage", 2)

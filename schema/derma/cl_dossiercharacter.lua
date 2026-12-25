@@ -366,7 +366,7 @@ local function LayoutPortraitEntity(panel, entity, itemX, itemY)
 	entity:SetEyeTarget(eyeTarget)
 end
 
-local function PaintPortrait(panel, width, height, bonemerges)
+local function PaintPortrait(panel, width, height, bonemerges, equippedArmor)
 	local entity = panel:GetEntity()
 	local view = panel.portraitView
 
@@ -398,7 +398,7 @@ local function PaintPortrait(panel, width, height, bonemerges)
 	end
 
 	render.SetBlend(alpha)
-	hook.Run("BMBS_DrawArmorOnModel", LocalPlayer(), entity)
+	hook.Run("BMBS_DrawArmorOnModel", LocalPlayer(), entity, nil, equippedArmor)
 	render.SetBlend(1)
 	render.SuppressEngineLighting(false)
 	cam.End3D()
@@ -459,7 +459,7 @@ function PANEL:Init()
 	self.portrait:SetMouseInputEnabled(false)
 	self.portrait.enableHook = true
 	self.portrait.Paint = function(panel, width, height)
-		PaintPortrait(panel, width, height, self.previewBonemerges)
+		PaintPortrait(panel, width, height, self.previewBonemerges, self.previewArmor)
 	end
 	self.portrait.LayoutEntity = function(panel, entity)
 		LayoutPortraitEntity(panel, entity, self:GetPortraitGazePoint())
@@ -871,12 +871,14 @@ function PANEL:SyncEquipment(character)
 	end
 	-- The first item per category takes its dedicated slot; the rest spill into the overflow strip.
 	local shownAsExtra = {}
+	local previewArmor = {}
 
 	for _, entry in ipairs(equipped) do
 		local item, id, category = entry.item, entry.id, entry.category
 
 		if (self.equipment[category] and not byCategory[category]) then
 			byCategory[category] = item
+			if (item.armorClass) then previewArmor[category] = item end
 		else
 			local slot = self.extraEquipment[id]
 
@@ -913,6 +915,7 @@ function PANEL:SyncEquipment(character)
 	end
 
 	self.equipmentOverflow:SetVisible(next(self.extraEquipment) ~= nil)
+	self.previewArmor = previewArmor
 
 	if (Schema:HelmetReservesFaceSlot(byCategory.headgear)) then
 		byCategory.face = byCategory.headgear

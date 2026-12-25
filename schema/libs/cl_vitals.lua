@@ -17,7 +17,9 @@ local warmthIcons = {
 	Material("willardnetworks/hud/temperaturefull.png", "smooth")
 }
 local bleedingIcon = Material("willardnetworks/nlrbleedout/bleedout-icon.png", "smooth")
-local lastBleedingInterval, bleedingPulseStart
+local bleedingHoldTime = 1
+local bleedingFadeTime = 0.25
+local bleedingPulseStart
 local staminaCharacter, lastStamina, staminaVisibleUntil
 local cachedCharacter, cachedFrame, cachedVitals
 
@@ -135,9 +137,10 @@ end
 hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 	local client = LocalPlayer()
 	local character = IsValid(client) and client:GetCharacter()
-	local interval = character and client:GetLocalVar("bleeding", false) and client:GetLocalVar("bleedingInterval", 3)
-	if (interval ~= lastBleedingInterval) then
-		lastBleedingInterval, bleedingPulseStart = interval, CurTime()
+	if (character and client:GetLocalVar("bleeding", false)) then
+		bleedingPulseStart = bleedingPulseStart or CurTime()
+	else
+		bleedingPulseStart = nil
 	end
 	if (not character or not client:Alive() or not ix.campaignMenu or IsValid(ix.gui.menu)
 		or (IsValid(ix.gui.characterMenu) and ix.gui.characterMenu:IsVisible() and not ix.gui.characterMenu:IsClosing())
@@ -190,10 +193,11 @@ hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 		local icon = warmth > 0.75 and warmthIcons[3] or warmth > 0.25 and warmthIcons[2] or warmthIcons[1]
 		DrawHUDMeter(icon, warmth, x, y, scale)
 	end
-	if (interval and not bleedingIcon:IsError()) then
-		local phase = (CurTime() - bleedingPulseStart) / interval * math.pi * 2
-		local alpha = math.Round(255 * math.max(0, math.cos(phase)) ^ 4)
-		local width, height = math.Round(24 * scale), math.Round(35 * scale)
+	if (bleedingPulseStart and not bleedingIcon:IsError()) then
+		local phase = (CurTime() - bleedingPulseStart) % (bleedingHoldTime + bleedingFadeTime)
+		local fade = math.Clamp((phase - bleedingHoldTime) / bleedingFadeTime, 0, 1)
+		local alpha = math.Round(255 * (1 - fade))
+		local width, height = math.Round(30 * scale), math.Round(43.75 * scale)
 		surface.SetMaterial(bleedingIcon)
 		surface.SetDrawColor(255, 48, 48, alpha)
 		surface.DrawTexturedRect(math.Round((ScrW() - width) * 0.5), math.Round(ScrH() * 0.75 - height * 0.5), width, height)

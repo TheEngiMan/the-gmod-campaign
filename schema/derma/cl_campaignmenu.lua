@@ -10,8 +10,7 @@ palette.panel = Color(16, 16, 16)
 palette.action = Color(16, 16, 16)
 
 local railColor = Color(15, 15, 16, 178)
-local sectionHover = Color(38, 35, 36, 225)
-local sectionSelected = Color(59, 43, 46, 230)
+local sectionHover = Color(36, 36, 36, 225)
 local backdrop = Color(8, 8, 9, 225)
 local tileCornerSize = 2
 
@@ -663,7 +662,7 @@ function PANEL:CreateHeader(page)
 		button.Paint = function(control, width, height)
 			local active = section == self.activePage
 
-			surface.SetDrawColor(active and sectionSelected or control:IsHovered() and sectionHover or railColor)
+			surface.SetDrawColor(control:IsHovered() and sectionHover or railColor)
 			surface.DrawRect(0, 0, width, height)
 			draw.SimpleText(label, "ixCampaignLabel", width * 0.5, height * 0.5,
 				active and palette.accent or palette.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
