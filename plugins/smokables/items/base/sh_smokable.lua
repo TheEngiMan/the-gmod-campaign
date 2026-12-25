@@ -16,12 +16,7 @@ ITEM.lightSound = "ambient/fire/mtov_flame2.wav"        -- Sound played when the
 ITEM.equipSound = "foley/eli_hand_pat.wav"              -- Sound played when the cigarette is put in the player's mouth. can be a string or a numbered index table.
 
 if (CLIENT) then
-    function ITEM:PaintOver(item, w, h, hideStatusMarker)
-        if (not hideStatusMarker and item:GetData("equip")) then
-            surface.SetDrawColor(110, 255, 110, 100)
-            surface.DrawRect(w - 14, h - 20, 8, 8)
-        end
-
+    function ITEM:PaintOver(item, w, h)
         local time = item:GetTime()
         if (time) then
             surface.SetDrawColor(35, 35, 35, 225)

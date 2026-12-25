@@ -1,5 +1,5 @@
 ITEM.name = "Heavy Armor"
-ITEM.description = "A 6B13 vest with light shoulder and thigh pads, forearm guards, and calf guards."
+ITEM.description = "A 6B13 vest with light shoulder and thigh pads plus forearm and calf guards, a strong armor covering the entire body."
 ITEM.model = "models/player/armor_6b13_killa/6b13_killa.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_02.mdl"
 ITEM.armorClass = "item_guard_vest_heavy"

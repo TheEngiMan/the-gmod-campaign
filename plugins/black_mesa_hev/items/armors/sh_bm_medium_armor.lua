@@ -1,5 +1,5 @@
 ITEM.name = "Medium Armor"
-ITEM.description = "A Gzhel vest with light shoulder and thigh pads."
+ITEM.description = "A Gzhel vest with light shoulder and thigh pads. Gives you mediocre protection overall compared to other vests."
 ITEM.model = "models/player/armor_gjel/gjel.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_01.mdl"
 ITEM.armorClass = "item_guard_vest_medium"

@@ -10,6 +10,7 @@ local vestResistance = {
 }
 local bulletTypes = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SNIPER)
 local meleeTypes = bit.bor(DMG_CLUB, DMG_SLASH)
+local plateBypassTypes = bit.bor(DMG_FALL, DMG_DROWN, DMG_POISON, DMG_RADIATION)
 
 local function GetDirectHitGroup(client, damage, bullet)
 	local position = damage:GetDamagePosition()
@@ -75,7 +76,7 @@ local function DamageArmor(plugin, client, item, amount)
 	client:Notify(item:GetName() .. " broke.")
 end
 
-local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
+local function ApplyArmorResistance(plugin, client, damage, hitGroup, bullet)
 	local raw = damage:GetDamage()
 	if (raw <= 0) then return end
 
@@ -108,18 +109,10 @@ local function ApplyArmorDamage(plugin, client, damage, hitGroup, bullet)
 	local resistance = vest and vest[field]
 	if (not resistance) then return end
 
-	local charge = vest:GetArmorCharge()
 	local scale = 1 - resistance
-	-- Plate wear uses the vest's overall resistance after resolving the hit's coverage.
-	local plateDamage = raw * resistance * (1 - (vest.torsoResistance or 0))
-	local spent = math.min(charge, plateDamage)
 	damage:ScaleDamage(scale)
 	PlayArmorImpact(vestEntity, damage)
-	if (spent > 0) then vest:SetData("charge", charge - spent) end
-
-	-- Durability takes the fraction of the raw hit the remaining plates could not cover.
-	if (spent < plateDamage) then DamageArmor(plugin, client, vest, raw * (1 - spent / plateDamage)) end
-	return scale
+	return scale, raw
 end
 
 local function CanArmorTakeDamage(client)
@@ -134,38 +127,59 @@ function PLUGIN:ScalePlayerDamage(client, hitGroup, damage)
 	local now, attacker, inflictor = CurTime(), damage:GetAttacker(), damage:GetInflictor()
 	local trace = client.ixBMArmorTrace
 	if (not trace or trace.time ~= now or trace.attacker ~= attacker or trace.inflictor ~= inflictor) then
-		trace = {time = now, attacker = attacker, inflictor = inflictor, rawDamage = 0, remainingDamage = 0}
+		trace = {time = now, attacker = attacker, inflictor = inflictor, rawDamage = 0, remainingDamage = 0, vestDamage = 0}
 		client.ixBMArmorTrace = trace
 	end
 	trace.position = damage:GetDamagePosition()
 	local raw = math.max(0, damage:GetDamage())
-	local scale = ApplyArmorDamage(self, client, damage, hitGroup, true) or 1
+	local scale, coveredDamage = ApplyArmorResistance(self, client, damage, hitGroup, true)
 	trace.rawDamage = trace.rawDamage + raw
-	trace.remainingDamage = trace.remainingDamage + raw * scale
+	trace.remainingDamage = trace.remainingDamage + raw * (scale or 1)
+	trace.vestDamage = trace.vestDamage + (coveredDamage or 0)
 end
 
-function PLUGIN:BlackMesaApplyDirectArmorDamage(client, damage)
+function PLUGIN:BlackMesaApplyArmorResistance(client, damage)
 	local bullet = damage:IsDamageType(bulletTypes)
-	if (bullet) then
-		local trace = client.ixBMArmorTrace
-		client.ixBMArmorTrace = nil
+	local trace = bullet and client.ixBMArmorTrace
+	if (bullet) then client.ixBMArmorTrace = nil end
+	if (not CanArmorTakeDamage(client) or damage:GetDamage() <= 0) then return end
 
-		-- The combined bullet damage carries the last trace's impact position.
-		if (trace and trace.time == CurTime() and trace.attacker == damage:GetAttacker()
-			and trace.inflictor == damage:GetInflictor() and trace.position == damage:GetDamagePosition()) then
-			if (trace.rawDamage > 0) then
-				-- Pellets can hit different body parts in the same damage event.
-				hook.Run("BlackMesaArmorScaledDamage", client, trace.remainingDamage / trace.rawDamage)
-			end
-			return
+	-- A combined bullet hit keeps the last pellet's impact position.
+	if (trace and trace.time == CurTime() and trace.attacker == damage:GetAttacker()
+		and trace.inflictor == damage:GetInflictor() and trace.position == damage:GetDamagePosition()) then
+		if (trace.rawDamage > 0) then
+			return trace.remainingDamage / trace.rawDamage, trace.vestDamage
 		end
-	elseif (not damage:IsDamageType(meleeTypes)) then
-		return
+	elseif (bullet or damage:IsDamageType(meleeTypes)) then
+		return ApplyArmorResistance(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
+	end
+end
+
+function PLUGIN:BlackMesaApplyVestPlates(client, damage, incoming, resistanceScale, coveredDamage)
+	if (not CanArmorTakeDamage(client)) then return end
+
+	local vest = GetActiveArmor(client, "vest")
+	local scale = resistanceScale or 1
+	if (vest and incoming > 0 and not damage:IsDamageType(plateBypassTypes)) then
+		-- Engine armor and vest plates share the same absorption limit.
+		local absorbable = incoming * 0.8
+		local engineAbsorbed = incoming - damage:GetDamage()
+		local remaining = math.max(0, absorbable - engineAbsorbed)
+		local charge = vest:GetArmorCharge()
+		local spent = math.min(charge, remaining)
+		if (spent > 0) then
+			damage:SetDamage(damage:GetDamage() - spent)
+			vest:SetData("charge", charge - spent)
+			scale = scale * (1 - spent / incoming)
+		end
+
+		-- Hits that used the vest's passive resistance wear the material as armor runs out.
+		if (coveredDamage and spent < remaining) then
+			DamageArmor(self, client, vest, coveredDamage * (remaining - spent) / absorbable)
+		end
 	end
 
-	if (not CanArmorTakeDamage(client) or damage:GetDamage() <= 0) then return end
-	local scale = ApplyArmorDamage(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
-	if (scale) then hook.Run("BlackMesaArmorScaledDamage", client, scale) end
+	if (scale < 1) then hook.Run("BlackMesaArmorScaledDamage", client, scale) end
 end
 
 function PLUGIN:GetVestForPlate(client)

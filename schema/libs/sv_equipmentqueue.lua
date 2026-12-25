@@ -162,9 +162,24 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 	local running = queue and queue.running
 	if (running and running.item == item and running.action == action) then
 		local main = queue.character:GetInventory()
-		if (equip and item.outfitCategory and main) then
+		if (equip and (item.outfitCategory or item.isWeapon) and main) then
 			local displaced = self:GetDisplacedEquipment(main, item, action)
 			if (#displaced > 0) then
+				if (item.isWeapon) then
+					local definition = item.class and weapons.Get(item.class)
+					local registered = item.class and list.Get("Weapon")[item.class]
+					if ((not definition and not registered)
+						or (item.isSandstormWeapon and (not definition or not definition.IsSandSwep or not definition.SetMags))) then
+						client:Notify("This weapon is unavailable.")
+						return true
+					end
+					if (definition and definition.AdminOnly and not client:IsAdmin()) then return true end
+					local held = client:GetWeapon(item.class)
+					if (item.isSandstormWeapon and IsValid(held) and not table.HasValue(displaced, held.ixItem)) then
+						client:Notify("You already have this weapon equipped.")
+						return true
+					end
+				end
 				local reason = hook.Run("GetEquipmentSwapBlockReason", client, item)
 				local steps = not reason and PlanEquipmentSwap(client, running, displaced)
 				if (not steps) then
@@ -175,7 +190,7 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 				if (self:GetEquipmentSlot(steps[1].item) ~= "outfit") then
 					steps[1].readyAt = running.readyAt
 				end
-				running.readyAt = nil
+				if (not item.isWeapon) then running.readyAt = nil end
 				for index, step in ipairs(steps) do table.insert(queue, index, step) end
 				running.deferred = true
 				return true

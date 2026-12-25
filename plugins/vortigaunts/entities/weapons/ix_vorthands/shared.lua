@@ -378,20 +378,6 @@ function SWEP:PrimaryAttack()
 		return
 	end
 
-	if (ix.plugin.Get("stamina")) then
-		local staminaUse = ix.config.Get("punchStamina")
-
-		if (staminaUse > 0) then
-			local value = self:GetOwner():GetLocalVar("stm", 0) - staminaUse
-
-			if (value < 0) then
-				return
-			elseif (SERVER) then
-				self:GetOwner():ConsumeStamina(staminaUse)
-			end
-		end
-	end
-
 	if (SERVER) then
 		self:GetOwner():EmitSound("npc/vort/claw_swing"..math.random(1, 2)..".wav")
 	end

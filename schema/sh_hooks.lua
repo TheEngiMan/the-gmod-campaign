@@ -77,11 +77,21 @@ function Schema:CanDrive()
 	return false
 end
 
-function Schema:StartCommand(client, command)
-	if (client:GetMoveType() ~= MOVETYPE_WALK) then return end
-	local suit = client:GetNW2Entity("BMBS_GUARD_VEST")
-	if (IsValid(suit) and suit.SuitType == "III" and not suit:GetNWBool("ixHEVBrokenMarkIII")) then
+local function BlockMarkIIISprint(client, command)
+	if (not IsValid(client) or client:GetMoveType() ~= MOVETYPE_WALK) then return end
+	if (client:IsHEVSprintBlocked()) then
 		command:RemoveKey(IN_SPEED)
+	end
+end
+
+function Schema:StartCommand(client, command)
+	BlockMarkIIISprint(client, command)
+end
+
+if (CLIENT) then
+	function Schema:CreateMove(command)
+		-- Clear sprint input before client-side weapon prediction.
+		BlockMarkIIISprint(LocalPlayer(), command)
 	end
 end
 
@@ -91,11 +101,13 @@ function Schema:Move(client, moveData)
 	local multiplier = client:GetNetVar("outfitSpeedMultiplier", 1)
 	if (client:IsCriticallyInjured()) then multiplier = multiplier * 0.7 end
 	if (self:IsWearingSuperheavyArmor(client)) then multiplier = multiplier * 0.7 end
-	if (multiplier == 1) then return end
+	local blocksSprint = client:IsHEVSprintBlocked()
+	if (multiplier == 1 and not blocksSprint) then return end
 
 	local speed = moveData:GetMaxSpeed()
 	local clientLimit = moveData:GetMaxClientSpeed()
 	if (clientLimit > 0) then speed = math.min(speed, clientLimit) end
+	if (blocksSprint) then speed = math.min(speed, client:GetWalkSpeed()) end
 	-- Helix sets the slow-walk input separately from the movement speed limits.
 	if (moveData:KeyDown(IN_WALK)) then
 		local walkSpeed = client:GetWalkSpeed() * ix.config.Get("walkRatio")

@@ -16,6 +16,7 @@ function PLUGIN:ClearBleeding(client)
 	timer.Remove(BleedingTimer(client))
 	client:SetLocalVar("bleeding", nil)
 	client:SetLocalVar("bleedingInterval", nil)
+	hook.Run("OnPlayerStoppedBleeding", client)
 end
 
 function PLUGIN:StartBleeding(client, attacker, inflictor)

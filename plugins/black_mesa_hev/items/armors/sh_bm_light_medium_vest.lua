@@ -1,5 +1,5 @@
 ITEM.name = "Light-Medium Vest"
-ITEM.description = "A Trooper vest with light shoulder pads."
+ITEM.description = "A Trooper vest and light shoulder pads, slightly heavier than PACA."
 ITEM.model = "models/player/armor_trooper/trooper.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_01.mdl"
 ITEM.armorClass = "item_guard_vest_medium_light"

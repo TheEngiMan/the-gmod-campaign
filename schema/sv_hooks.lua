@@ -317,10 +317,7 @@ function Schema:PlayerNoClip(client)
 end
 
 function Schema:EntityTakeDamage(entity, dmgInfo)
-	if (entity:IsPlayer()) then
-		if (self:ApplyOutfitFireResistance(entity, dmgInfo)) then return true end
-		hook.Run("BlackMesaApplyDirectArmorDamage", entity, dmgInfo)
-	end
+	if (entity:IsPlayer() and self:ApplyOutfitFireResistance(entity, dmgInfo)) then return true end
 
 	if (IsValid(entity.ixPlayer) and entity.ixPlayer:IsScanner()) then
 		entity.ixPlayer:SetHealth( math.max(entity:Health(), 0) )

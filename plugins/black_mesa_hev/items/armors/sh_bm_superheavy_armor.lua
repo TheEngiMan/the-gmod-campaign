@@ -1,5 +1,5 @@
 ITEM.name = "Superheavy Armor"
-ITEM.description = "A heavy vest with heavy shoulder and thigh pads, forearm guards, calf guards, and a pelvis panel."
+ITEM.description = "A very heavy vest with heavy shoulder and thigh pads with forearm and calf guards, and a nice pelvis panel. Gives enormous amount of protection to everywhere, really heavy and makes your ass look like a juggernaut."
 ITEM.model = "models/jmod/heavy_armor.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/guard_vest_03.mdl"
 ITEM.armorClass = "item_guard_vest_superheavy"

@@ -1,6 +1,6 @@
 ITEM.name = "Vest Plate"
-ITEM.restoreArmor = 20
-ITEM.description = ("Restores up to %d armor points to an equipped vest."):format(ITEM.restoreArmor)
+ITEM.restoreArmor = 10
+ITEM.description = ("Gives %d armor to ballistic vests"):format(ITEM.restoreArmor)
 ITEM.category = "Armor"
 ITEM.model = "models/bmbs/armor/w_battery.mdl"
 

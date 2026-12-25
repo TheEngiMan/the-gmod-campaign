@@ -278,5 +278,5 @@ function Schema:ThinkInventoryShortcuts(menu)
 	local size = ix.campaignMenu.ReferenceSize(48)
 	local x, y = menu:LocalCursorPos()
 	cursorIcon:SetSize(size, size)
-	cursorIcon:SetPos(x + 10, y + 10)
+	cursorIcon:SetPos(x - size * 0.5, y - size * 0.5)
 end

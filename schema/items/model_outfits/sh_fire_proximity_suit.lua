@@ -1,10 +1,10 @@
 ITEM.name = "Fire Proximity Suit"
-ITEM.description = "A heat-reflective suit that prevents fire damage and afterburn. Reduces movement speed by 20%%."
+ITEM.description = "A heat-reflective suit that prevents fire damage and afterburn. Reduces movement speed by 25%%."
 ITEM.model = "models/jmod/resources/hard_case_b.mdl"
 ITEM.outfitModel = "models/player/mykhail_kozak/proximitysuit.mdl"
 ITEM.iconModel = ITEM.outfitModel
 ITEM.outfitHandsModel = "models/player/mykhail_kozak/proximitysuitarms.mdl"
 ITEM.fireResistance = 1
 ITEM.noAfterburn = true
-ITEM.moveSpeedMultiplier = 0.8
+ITEM.moveSpeedMultiplier = 0.75
 ITEM.outfitVisionTint = Vector(0.085, 0.035, 0)

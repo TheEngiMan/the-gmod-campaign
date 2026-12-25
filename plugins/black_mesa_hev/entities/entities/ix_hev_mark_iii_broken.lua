@@ -125,18 +125,34 @@ function ENT:DoHEVVoice(_speaker, _delay, lines)
 end
 
 -- Multiple warnings from one hit should produce a single damaged line.
-function ENT:RequestBrokenAlert()
-	if (not self.ixHEVOverchargeStart and not self.ixHEVDetonating) then
+function ENT:RequestBrokenAlert(number)
+	if (self.ixHEVOverchargeStart or self.ixHEVDetonating) then return end
+	if (not number) then
 		self.pendingBrokenAlert = true
+		return
 	end
+
+	local path = BrokenVoice(self, "", number)
+	for _, entry in ipairs(self.HEVVoiceQueue or {}) do
+		if (entry.sounds[1].path == path) then return end
+	end
+	self:QueueHEVVoice({{path = path}})
 end
 
 function ENT:DoHEVDamageCheck(damage)
 	if (self.SendHEVDamageIcon) then self:SendHEVDamageIcon(damage) end
 	local amount = damage:GetDamage()
 	if (amount <= 0) then return end
-	if (damage:IsDamageType(bit.bor(DMG_SLASH, DMG_POISON, DMG_NERVEGAS, DMG_RADIATION))
-		or (amount > 9 and damage:IsDamageType(bit.bor(DMG_CLUB, DMG_FALL)))
+	local fracture = amount > 9 and damage:IsDamageType(bit.bor(DMG_CLUB, DMG_FALL))
+	if (damage:IsDamageType(DMG_POISON)) then
+		local now = CurTime()
+		if (now >= (self.NextBrokenToxinAlert or 0)) then
+			self.NextBrokenToxinAlert = now + 30
+			self:RequestBrokenAlert(11)
+		end
+	elseif (fracture and amount >= 15) then
+		self:RequestBrokenAlert(9)
+	elseif (fracture or damage:IsDamageType(bit.bor(DMG_SLASH, DMG_NERVEGAS, DMG_RADIATION))
 		or (amount > 3 and damage:IsDamageType(DMG_ACID))) then
 		self:RequestBrokenAlert()
 	end

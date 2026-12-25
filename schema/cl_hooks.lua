@@ -51,7 +51,6 @@ local bloodVignetteStartHealth = 0.5
 local bloodVignettePeakHealth = 0.2
 local bloodVignetteMaxAlpha = 255
 local bleedingMinIntensity = 0.35
-local bleedingBlinkInterval = 1.25
 
 function Schema:HUDPaintBackground()
 	local client = LocalPlayer()
@@ -67,8 +66,9 @@ function Schema:HUDPaintBackground()
 	local healthFraction = client:Health() / math.max(client:GetMaxHealth(), 1)
 	local healthRange = bloodVignetteStartHealth - bloodVignettePeakHealth
 	local intensity = downed and 1 or math.Clamp((bloodVignetteStartHealth - healthFraction) / healthRange, 0, 1)
-	local bleeding = not downed and client:GetLocalVar("bleeding", false)
-	if (bleeding) then intensity = math.max(intensity, bleedingMinIntensity) end
+	if (not downed and not client:GetHEVSuitMark() and client:GetLocalVar("bleeding", false)) then
+		intensity = math.max(intensity, bleedingMinIntensity)
+	end
 	local warmth = not downed and self:GetCampaignWarmth(character) or 1
 	local coldIntensity = math.Clamp(1 - warmth * 2, 0, 1)
 	local frameTime = RealFrameTime()
@@ -91,13 +91,8 @@ function Schema:HUDPaintBackground()
 
 	if (bloodVignetteAlpha >= 1 and not bloodVignette:IsError()) then
 		local tint = downed and 150 or 255
-		local alpha = bloodVignetteAlpha
-		if (bleeding) then
-			local blink = math.max(0, math.cos(RealTime() / bleedingBlinkInterval * math.pi * 2)) ^ 4
-			alpha = alpha * (1 - blink * 0.55)
-		end
 		surface.SetMaterial(bloodVignette)
-		surface.SetDrawColor(tint, tint, tint, math.Round(alpha))
+		surface.SetDrawColor(tint, tint, tint, math.Round(bloodVignetteAlpha))
 		surface.DrawTexturedRect(0, 0, width, height)
 	end
 
@@ -209,8 +204,13 @@ function Schema:RenderScreenspaceEffects()
 	local character = IsValid(client) and client:GetCharacter()
 	local firstPerson = character and client:Alive() and client:GetViewEntity() == client
 		and not ix.option.Get("thirdpersonEnabled", false) and not self:IsCameraViewActive()
-	local colorModify = {}
-	colorModify["$pp_colour_colour"] = 0.6
+	-- DrawColorModify leaves omitted material parameters at their previous values.
+	local colorModify = {
+		["$pp_colour_addr"] = 0,
+		["$pp_colour_addg"] = 0,
+		["$pp_colour_addb"] = 0,
+		["$pp_colour_colour"] = 0.6
+	}
 
 	if (system.IsWindows()) then
 		colorModify["$pp_colour_brightness"] = -0.02

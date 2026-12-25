@@ -5,10 +5,23 @@ local hevExtraSlots = {headgear = true, face = true, outfit = true}
 local vestExtraSlots = {outfit = true}
 local noExtraSlots = {}
 
-function Schema:IsWearingSuperheavyArmor(client)
+local function GetWornArmorClass(client)
 	local vest = client:GetNW2Entity("BMBS_GUARD_VEST")
-	return IsValid(vest) and vest:GetClass() == "item_guard_vest_superheavy"
-		and vest:GetNWInt("BMBS_ArmorStage", 0) > 0
+	if (IsValid(vest) and vest:GetNWInt("BMBS_ArmorStage", 0) > 0) then
+		return vest:GetClass()
+	end
+end
+
+function Schema:IsWearingSuperheavyArmor(client)
+	return GetWornArmorClass(client) == "item_guard_vest_superheavy"
+end
+
+function Schema:GetStaminaCostMultiplier(client)
+	if (client:GetHEVSuitMark() == "IV") then return 0 end
+
+	local armorClass = GetWornArmorClass(client)
+	if (armorClass == "item_guard_vest_superheavy") then return 1.5 end
+	if (armorClass == "item_guard_vest_heavy") then return 1.25 end
 end
 
 local function HasOutfitCategory(item, category)
@@ -124,7 +137,17 @@ function Schema:HelmetReservesFaceSlot(item)
 end
 
 function Schema:DoesEquipmentConflict(incoming, worn, action)
-	if (not incoming.outfitCategory or not worn or not worn.outfitCategory or incoming == worn) then return false end
+	if (not worn or incoming == worn) then return false end
+	if (incoming.isWeapon and worn.isWeapon and incoming.category ~= "Medical" and worn.category ~= "Medical") then
+		if (incoming.class and incoming.class == worn.class) then return true end
+		local incomingSlot = self:GetEquipmentSlot(incoming)
+		local wornSlot = self:GetEquipmentSlot(worn)
+		if (incomingSlot == "equipmentRow" and wornSlot == "equipmentRow") then
+			return incoming.weaponCategory ~= nil and incoming.weaponCategory == worn.weaponCategory
+		end
+		return incomingSlot ~= nil and incomingSlot == wornSlot
+	end
+	if (not incoming.outfitCategory or not worn.outfitCategory) then return false end
 	local incomingSlot = self:GetEquipmentSlot(incoming)
 	local wornSlot = self:GetEquipmentSlot(worn)
 	if (action == "LowerVisor") then return incoming.hasVisor and wornSlot == "face" end

@@ -428,7 +428,8 @@ if (CLIENT) then
 
 		local now = RealTime()
 		local glitchDuration = 0.56
-		if (entry.ixHEVLastIconExpiry ~= entry.time) then
+		local glitchStarted = entry.ixHEVDamageGlitchStarted
+		if (not glitchStarted or entry.ixHEVLastIconExpiry ~= entry.time or (entry.icon == "bleeding" and now - glitchStarted >= 3)) then
 			entry.ixHEVLastIconExpiry = entry.time
 			-- Repeated damage can refresh the same warning every tick.
 			if (not entry.ixHEVDamageGlitchStarted or now - entry.ixHEVDamageGlitchStarted >= glitchDuration) then
@@ -496,6 +497,8 @@ local armorItems = {
 }
 
 local armorSlots = {"vest", "headgear", "face"}
+local vestEquipSound = "bmbs/vest_pickup.wav"
+local armorUnequipSound = "bmbs/armorpickup1.wav"
 local superheavyEquipSound = "keeper_ultima.wav"
 local footstepSurfaces = {
 	{"metalgrate", "metal_walkway"},
@@ -525,6 +528,8 @@ for _, path in pairs(flatlineSounds) do
 end
 
 for _, path in ipairs({
+	"sound/" .. vestEquipSound,
+	"sound/" .. armorUnequipSound,
 	"sound/bmbs/vest_equip.wav",
 	"sound/bmbs/helmet_equip.wav",
 	"sound/" .. superheavyEquipSound,
@@ -533,6 +538,8 @@ for _, path in ipairs({
 	"sound/bmbs/hev_vox_m3/blood_loss.wav",
 	"sound/bm/hev_vox/blood_loss.wav",
 	"sound/bm/hev_vox/boop.wav",
+	"sound/bmbs/hev_vox_m3/hiss.wav",
+	"sound/bm/hev_vox/hiss.wav",
 	"sound/bmbs/hev_vox_m3/wound_sterilized.wav",
 	"sound/bm/hev_vox/wound_sterilized.wav"
 }) do
@@ -743,6 +750,9 @@ function PLUGIN:EquipArmor(client, item, restoring)
 	if (item.hasVisor) then armor:SetNW2Bool("BMBS_VisorRaised", item:GetData("visorRaised", true)) end
 	equipment[slot] = armor
 	client.ixBMArmor = equipment
+	local equippingVest = not restoring and slot == "vest"
+	if (equippingVest) then client:EmitSound(vestEquipSound) end
+
 	armor:AttachArmor(client, 0, restoring)
 	armor:SetTransmitWithParent(true)
 	armor:CallOnRemove("ixBlackMesaArmor", function(removed)
@@ -753,14 +763,14 @@ function PLUGIN:EquipArmor(client, item, restoring)
 		item:SetData("equip", false)
 	end)
 
-	if (not restoring and item.armorClass == "item_guard_vest_superheavy") then
+	if (equippingVest and item.armorClass == "item_guard_vest_superheavy") then
 		armor.MyMusic = superheavyEquipSound
 		armor:EmitSound(superheavyEquipSound)
 	end
 	return true
 end
 
-function PLUGIN:RemoveArmor(client, item)
+function PLUGIN:RemoveArmor(client, item, playSound)
 	local equipment = client.ixBMArmor
 	if (not equipment) then return end
 
@@ -771,6 +781,10 @@ function PLUGIN:RemoveArmor(client, item)
 	equipment[slot] = nil
 	armor:ReleaseArmor(client)
 	armor:Remove()
+
+	if (playSound and (slot == "vest" or slot == "headgear")) then
+		client:EmitSound(armorUnequipSound)
+	end
 end
 
 function PLUGIN:RemoveArmorLoadout(client)
@@ -907,14 +921,16 @@ end
 function PLUGIN:OnPlayerStartedBleeding(client, bleeding)
 	local suit = client.ixHEVSuit
 	if (not IsValid(suit) or not suit.QueueHEVVoice) then return end
+	suit:SetNW2Bool("BM_HEV_Bleeding", true)
 	if (suit.ixHEVItem.brokenMarkIII) then
-		if (suit.RequestBrokenAlert) then suit:RequestBrokenAlert() end
+		suit:RequestBrokenAlert(2)
 		return
 	end
 
 	local revive = ix.plugin.Get("revive")
 	if (not revive) then return end
 
+	local treated = false
 	local beepPath = "bm/hev_vox/boop.wav"
 	suit:QueueHEVVoice({
 		{sd = "Item_HEV.Boop3", durationPath = beepPath},
@@ -922,14 +938,25 @@ function PLUGIN:OnPlayerStartedBleeding(client, bleeding)
 		{sd = "Item_HEV.Boop3", durationPath = beepPath, t = 0.2},
 		{sd = "blood_loss", t = 0.1},
 		{
-			sd = "wound_sterilized",
-			func = function() revive:ClearBleeding(client) end
-		}
+			sd = "hiss",
+			func = function()
+				treated = true
+				revive:ClearBleeding(client)
+				client:SetHealth(math.min(client:Health() + suit.WoundHealth, client:GetMaxHealth()))
+			end
+		},
+		{sd = "wound_sterilized"}
 	}, nil, {
 		canPlay = function()
-			return IsValid(client) and client.ixHEVSuit == suit and client.ixCampaignBleeding == bleeding
+			return IsValid(client) and client:Alive() and not client.ixCampaignDowned and client.ixHEVSuit == suit
+				and (treated or client.ixCampaignBleeding == bleeding)
 		end
 	})
+end
+
+function PLUGIN:OnPlayerStoppedBleeding(client)
+	local suit = client.ixHEVSuit
+	if (IsValid(suit)) then suit:SetNW2Bool("BM_HEV_Bleeding", false) end
 end
 
 function PLUGIN:OnPlayerDowned(client, state)
@@ -1035,7 +1062,11 @@ local function UpdateSuitSpeed(client, stateKey, getSpeed, setSpeed, configKey, 
 	local current = getSpeed(client)
 	if (suitSpeed) then
 		if (current ~= suitSpeed) then
-			client[stateKey] = {speed = current, configured = ix.config.Get(configKey), applied = suitSpeed}
+			if (previous and current == previous.applied) then
+				previous.applied = suitSpeed
+			else
+				client[stateKey] = {speed = current, configured = ix.config.Get(configKey), applied = suitSpeed}
+			end
 			setSpeed(client, suitSpeed)
 		end
 		return
@@ -1052,10 +1083,17 @@ end
 
 local function UpdateSuitMovement(client)
 	local suit = client.ixHEVSuit
-	local mark = IsValid(suit) and not suit.ixHEVItem.brokenMarkIII and suit.SuitType
-	local walkSpeed = mark == "III" and markIIIMoveSpeed
-	local runSpeed = walkSpeed or (mark == "IV" and markIVRunSpeed)
+	local mark = IsValid(suit) and suit.SuitType
+	local blocksSprint = mark == "III"
+	if (client:GetNWBool("ixHEVBlocksSprint") ~= blocksSprint) then
+		-- Prediction can read the player's flag before the suit entity arrives.
+		client:SetNWBool("ixHEVBlocksSprint", blocksSprint)
+	end
+
+	local walkSpeed = blocksSprint and not suit.ixHEVItem.brokenMarkIII and markIIIMoveSpeed
 	UpdateSuitSpeed(client, "ixHEVPreviousWalkSpeed", client.GetWalkSpeed, client.SetWalkSpeed, "walkSpeed", walkSpeed)
+
+	local runSpeed = blocksSprint and client:GetWalkSpeed() or (mark == "IV" and markIVRunSpeed)
 	UpdateSuitSpeed(client, "ixHEVPreviousRunSpeed", client.GetRunSpeed, client.SetRunSpeed, "runSpeed", runSpeed)
 end
 
@@ -1159,6 +1197,7 @@ function PLUGIN:EquipSuit(client, item, restoring)
 	suit:AttachHelixSuit(client, model, math.Clamp(item:GetData("charge", 0), 0, client:GetMaxArmor()), restoring)
 	suit:SetTransmitWithParent(true)
 	client.ixHEVSuit = suit
+	if (client.ixCampaignBleeding) then self:OnPlayerStartedBleeding(client, client.ixCampaignBleeding) end
 	UpdateSuitMovement(client)
 
 	for _, installed in pairs(self:GetInstalledItems(inventory:GetItems(true), item)) do
@@ -1190,9 +1229,20 @@ function PLUGIN:RemoveSuit(client, item, discardCharge)
 
 	ReleaseSuit(client, suit)
 	suit:Remove()
-	if (item and not discardCharge) then
-		client:EmitSound(item.brokenMarkIII and brokenShutdownSound or suitShutdownSound)
+	if (not item or discardCharge) then return end
+
+	if (not item.brokenMarkIII) then
+		client:EmitSound(suitShutdownSound)
+		return
 	end
+
+	client:EmitSound(brokenShutdownSound)
+	local character = client:GetCharacter()
+	timer.Simple(SoundDuration(brokenShutdownSound), function()
+		if (IsValid(client) and client:Alive() and client:GetCharacter() == character and not IsValid(client.ixHEVSuit)) then
+			client:EmitSound(suitShutdownSound)
+		end
+	end)
 end
 
 function PLUGIN:PlayerLoadout(client)

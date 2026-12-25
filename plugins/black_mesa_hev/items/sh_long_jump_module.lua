@@ -1,5 +1,5 @@
 ITEM.name = "Long Jump Module"
-ITEM.description = "A powered jump module for the H.E.V. Mark IV suit."
+ITEM.description = "Long Jump Module for MK4, propels you forward and prevents fall damage, double click space to jump."
 ITEM.category = "Equipment"
 ITEM.model = "models/bm/w_longjump.mdl"
 

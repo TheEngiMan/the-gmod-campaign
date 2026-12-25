@@ -1,5 +1,5 @@
 ITEM.name = "H.E.V. Mark III"
-ITEM.description = "A Mark III Hazardous Environment Suit."
+ITEM.description = "HEV Mark 3, a heavily upgraded version of Mk2 which was used for first expeditions of Xen. Mark 3 is designed for work, construction and combat in Xen. As it was used around outposts, it sacrificed mobility for protection and stability."
 ITEM.model = "models/bmbs/hev_mark3_suit.mdl"
 ITEM.iconModel = "models/bmbs/hev_mark3_bonemerge.mdl"
 ITEM.hevClass = "item_hev_mark_iii"

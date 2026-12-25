@@ -37,7 +37,7 @@ function ITEM:GetArmorDurability()
 end
 
 if (CLIENT) then
-	function ITEM:PaintOver(item, w, h, hideStatusMarker)
+	function ITEM:PaintOver(item, w, h)
 		local maximum = item:GetMaxArmorDurability()
 		if (maximum) then
 			local size = math.min(w, h)
@@ -52,11 +52,6 @@ if (CLIENT) then
 				surface.SetDrawColor(180, 164, 130, 255)
 				surface.DrawRect(margin, margin + height - fill, width, fill)
 			end
-		end
-
-		if (not hideStatusMarker and item:GetData("equip", false)) then
-			surface.SetDrawColor(110, 255, 110, 100)
-			surface.DrawRect(w - 14, h - 14, 8, 8)
 		end
 	end
 end
@@ -104,7 +99,7 @@ ITEM.functions.EquipUn = {
 	OnRun = function(item)
 		local plugin = ix.plugin.Get("black_mesa_hev")
 		if (item.armorClass) then
-			plugin:RemoveArmor(item.player, item)
+			plugin:RemoveArmor(item.player, item, true)
 		else
 			plugin:RemoveSuit(item.player, item)
 		end

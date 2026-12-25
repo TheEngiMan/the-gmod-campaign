@@ -9,6 +9,10 @@ function playerMeta:GetHEVSuitMark()
 	if (IsValid(suit)) then return suit.SuitType end
 end
 
+function playerMeta:IsHEVSprintBlocked()
+	return self:GetNWBool("ixHEVBlocksSprint") or self:GetHEVSuitMark() == "III"
+end
+
 function playerMeta:IsCombine()
 	local faction = self:Team()
 	return faction == FACTION_MPF or faction == FACTION_OTA

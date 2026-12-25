@@ -15,7 +15,6 @@ end
 if (CLIENT) then
 	local spawnMenuIcons = {}
 	local renderedSpawnIcons = {}
-	local paintWeaponStatus = ix.item.base.base_weapons.PaintOver
 
 	function ITEM:GetSandstormSpawnMenuIcon()
 		local class = self.class
@@ -58,9 +57,8 @@ if (CLIENT) then
 		return true
 	end
 
-	function ITEM:PaintOver(item, width, height, hideStatusMarker)
+	function ITEM:PaintOver(item)
 		item:PaintSandstormSpawnMenuIcon(self)
-		paintWeaponStatus(self, item, width, height, hideStatusMarker)
 	end
 
 	function ITEM:RebuildSandstormSpawnIcon(icon, force)

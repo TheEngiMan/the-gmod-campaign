@@ -17,9 +17,6 @@ local warmthIcons = {
 	Material("willardnetworks/hud/temperaturefull.png", "smooth")
 }
 local bleedingIcon = Material("willardnetworks/nlrbleedout/bleedout-icon.png", "smooth")
-local bleedingHoldTime = 1
-local bleedingFadeTime = 0.25
-local bleedingPulseStart
 local staminaCharacter, lastStamina, staminaVisibleUntil
 local cachedCharacter, cachedFrame, cachedVitals
 
@@ -137,11 +134,6 @@ end
 hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 	local client = LocalPlayer()
 	local character = IsValid(client) and client:GetCharacter()
-	if (character and client:GetLocalVar("bleeding", false)) then
-		bleedingPulseStart = bleedingPulseStart or CurTime()
-	else
-		bleedingPulseStart = nil
-	end
 	if (not character or not client:Alive() or not ix.campaignMenu or IsValid(ix.gui.menu)
 		or (IsValid(ix.gui.characterMenu) and ix.gui.characterMenu:IsVisible() and not ix.gui.characterMenu:IsClosing())
 		or hook.Run("ShouldHideBars")) then return end
@@ -193,13 +185,10 @@ hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 		local icon = warmth > 0.75 and warmthIcons[3] or warmth > 0.25 and warmthIcons[2] or warmthIcons[1]
 		DrawHUDMeter(icon, warmth, x, y, scale)
 	end
-	if (bleedingPulseStart and not bleedingIcon:IsError()) then
-		local phase = (CurTime() - bleedingPulseStart) % (bleedingHoldTime + bleedingFadeTime)
-		local fade = math.Clamp((phase - bleedingHoldTime) / bleedingFadeTime, 0, 1)
-		local alpha = math.Round(255 * (1 - fade))
+	if (client:GetLocalVar("bleeding", false) and not bleedingIcon:IsError()) then
 		local width, height = math.Round(30 * scale), math.Round(43.75 * scale)
 		surface.SetMaterial(bleedingIcon)
-		surface.SetDrawColor(255, 48, 48, alpha)
+		surface.SetDrawColor(255, 48, 48, 255)
 		surface.DrawTexturedRect(math.Round((ScrW() - width) * 0.5), math.Round(ScrH() * 0.75 - height * 0.5), width, height)
 	end
 end)

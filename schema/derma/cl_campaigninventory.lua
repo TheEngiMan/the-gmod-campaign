@@ -18,6 +18,7 @@ ix.campaignInventory.slotHoverColor = hoverColor
 local emptyCorner = ix.campaignInventory.SlotGray(30)
 local genericCorner = Color(50, 50, 50)
 local armorCorner = Color(0, 30, 125)
+local hevCorner = Color(200, 100, 25)
 local medicalCorner = Color(125, 40, 40)
 local ammoCorner = Color(175, 155, 95)
 local weaponCorner = Color(40, 75, 45)
@@ -158,8 +159,9 @@ end
 
 local function GetItemCornerColor(item)
 	if (not item) then return emptyCorner end
+	if (item.hevClass or item.uniqueID == "long_jump_module") then return hevCorner end
 	if (item.GetOutfitModel or item.outfitCategory == "outfit") then return color_white end
-	if (item.category == "Armor" or item.armorClass or item.hevClass or (item.maxArmor or 0) > 0) then
+	if (item.category == "Armor" or item.armorClass or (item.maxArmor or 0) > 0) then
 		return armorCorner
 	end
 	if (item.category == "Medical" or item.weaponCategory == "medical") then return medicalCorner end
@@ -466,14 +468,11 @@ function PANEL:BuildInspector()
 	local inspector = self.inspector
 	self.itemName = AddLabel(inspector, "", "ixCampaignItemHeading", palette.text)
 	self.itemName:SetWrap(true)
-	self.itemName:SetAutoStretchVertical(true)
 	self.description = AddLabel(inspector, "", "ixCampaignItemText", palette.muted)
 	self.description:SetWrap(true)
-	self.description:SetAutoStretchVertical(true)
 	self.statsTitle = AddLabel(inspector, "STATS", "ixCampaignItemSection", palette.text)
 	self.stats = AddLabel(inspector, "", "ixCampaignItemText", palette.muted)
 	self.stats:SetWrap(true)
-	self.stats:SetAutoStretchVertical(true)
 	self.actionsTitle = AddLabel(inspector, "ACTIONS", "ixCampaignItemSection", palette.text)
 	self.preview = inspector:Add("SpawnIcon")
 	self.preview:SetMouseInputEnabled(false)
@@ -658,48 +657,65 @@ function PANEL:ResolveSelection(items)
 	end
 end
 
-function PANEL:RebuildActionButtons(actions)
+function PANEL:CreateActionButton(key)
 	local palette = ix.campaignMenu
+	local button = self.inspector:Add("DButton")
+	button.actionKey = key
+	button:SetFont("ixCampaignItemText")
+	button:SetTextColor(palette.text)
+	button:SetContentAlignment(4)
+	button:SetTextInset(palette.ReferenceSize(3), 0)
+	button:SetCursor("hand")
+	button.Paint = function(panel, width, height)
+		local hover = panel:IsHovered() and 1 or 0
+		panel.hoverAmount = math.Approach(panel.hoverAmount or 0, hover, RealFrameTime() * 11)
 
+		local press = panel.Depressed and 1 or math.Clamp(((panel.clickedUntil or 0) - RealTime()) / 0.16, 0, 1)
+		local amount = math.max(panel.hoverAmount * 0.45, press)
+		local color = palette.action
+
+		surface.SetDrawColor(color.r, color.g, color.b, 92 * amount)
+		surface.DrawRect(0, 0, width, height)
+		surface.SetDrawColor(color.r, color.g, color.b, 220 * amount)
+		surface.DrawRect(0, 0, palette.ReferenceSize(2), height)
+	end
+	palette.SetButtonAction(button, function(panel)
+		panel.clickedUntil = RealTime() + 0.16
+		self:RefreshSelection()
+		self:RunAction(key)
+	end)
+	return button
+end
+
+local function UpdateInspectorText(label, text)
+	if (label:GetText() == text) then return false end
+	label:SetText(text)
+	return true
+end
+
+function PANEL:UpdateActionButtons(actions)
+	local previous = {}
 	for _, button in ipairs(self.actionButtons) do
+		previous[button.actionKey or button] = button
+	end
+
+	local buttons = {}
+	for i, action in ipairs(actions) do
+		local key = action.key
+		local button = previous[key] or self:CreateActionButton(key)
+		UpdateInspectorText(button, ActionLabel(action))
+		buttons[i] = button
+		previous[key] = nil
+	end
+
+	for _, button in pairs(previous) do
 		button:Remove()
 	end
-
-	self.actionButtons = {}
-
-	for i, action in ipairs(actions) do
-		local button = self.inspector:Add("DButton")
-		button:SetFont("ixCampaignItemText")
-		button:SetTextColor(palette.text)
-		button:SetText(ActionLabel(action))
-		button:SetContentAlignment(4)
-		button:SetTextInset(palette.ReferenceSize(3), 0)
-		button:SetCursor("hand")
-		button.Paint = function(panel, width, height)
-			local hover = panel:IsHovered() and 1 or 0
-			panel.hoverAmount = math.Approach(panel.hoverAmount or 0, hover, RealFrameTime() * 11)
-
-			local press = panel.Depressed and 1 or math.Clamp(((panel.clickedUntil or 0) - RealTime()) / 0.16, 0, 1)
-			local amount = math.max(panel.hoverAmount * 0.45, press)
-			local color = palette.action
-
-			surface.SetDrawColor(color.r, color.g, color.b, 92 * amount)
-			surface.DrawRect(0, 0, width, height)
-			surface.SetDrawColor(color.r, color.g, color.b, 220 * amount)
-			surface.DrawRect(0, 0, palette.ReferenceSize(2), height)
-		end
-		palette.SetButtonAction(button, function(panel)
-			panel.clickedUntil = RealTime() + 0.16
-			self:RefreshSelection()
-			self:RunAction(action.key)
-		end)
-
-		self.actionButtons[i] = button
-	end
+	self.actionButtons = buttons
 end
 
 function PANEL:RefreshSelection()
-	self.nextItemRefresh = RealTime() + 0.2
+	self.nextItemRefresh = RealTime() + 0.1
 
 	if (self.selectedItem) then
 		self:ResolveSelection(self.inventory and self.inventory:GetItems() or {})
@@ -723,7 +739,7 @@ function PANEL:RefreshSelection()
 
 	self.actions = actions
 
-	local revision = table.concat(labels, "\n") .. "\n" .. name .. "\n" .. description .. "\n" .. stats
+	local actionRevision = table.concat(labels, "\n")
 
 	if (model and (self.previewModel != model or self.previewSkin != skin or self.previewBodygroups != bodygroups)) then
 		self.preview:SetModel(model, skin, bodygroups)
@@ -737,22 +753,25 @@ function PANEL:RefreshSelection()
 	self.previewSkin = skin
 	self.previewBodygroups = bodygroups
 
-	if (self.inspectedItem == item and self.itemRevision == revision) then
-		return
+	local actionsChanged = self.actionRevision ~= actionRevision
+	if (actionsChanged) then
+		self.actionRevision = actionRevision
+		self:UpdateActionButtons(actions)
+		self.actionsTitle:SetVisible(#actions > 0)
 	end
 
+	local itemChanged = self.inspectedItem ~= item
 	self.inspectedItem = item
-	self.itemRevision = revision
-	self.itemName:SetText(name:utf8upper())
-	self.description:SetText(description)
-	self.stats:SetText(stats)
-	self.preview:SetVisible(item != nil)
-	self.statsTitle:SetVisible(item != nil)
-	self.stats:SetVisible(item != nil)
-	self.actionsTitle:SetVisible(#actions > 0)
+	local nameChanged = UpdateInspectorText(self.itemName, name:utf8upper())
+	local descriptionChanged = UpdateInspectorText(self.description, description)
+	local statsChanged = UpdateInspectorText(self.stats, stats)
+	if (itemChanged) then
+		self.preview:SetVisible(item ~= nil)
+	end
 
-	self:RebuildActionButtons(actions)
-	self:InvalidateLayout()
+	if (itemChanged or nameChanged or descriptionChanged or statsChanged or actionsChanged) then
+		self:InvalidateLayout()
+	end
 end
 
 function PANEL:LayoutInspector(width)
@@ -768,10 +787,11 @@ function PANEL:LayoutInspector(width)
 	self.preview:SetSize(portraitSize, portraitSize)
 	self.itemName:SetPos(0, 0)
 	self.itemName:SetWide(textWidth)
-	self.itemName:InvalidateLayout(true)
+	-- Measure wrapped labels in this pass before positioning the panels below them.
+	self.itemName:SizeToContentsY()
 	self.description:SetPos(0, self.itemName:GetTall() + size(2))
 	self.description:SetWide(textWidth)
-	self.description:InvalidateLayout(true)
+	self.description:SizeToContentsY()
 
 	local textBottom = self.itemName:GetTall() + self.description:GetTall() + size(2)
 	inspector.dividerY = math.max(textBottom, item and portraitSize or 0) + size(10)
@@ -785,7 +805,7 @@ function PANEL:LayoutInspector(width)
 	local statsY = contentTop + self.statsTitle:GetTall() + size(3)
 	self.stats:SetPos(0, statsY)
 	self.stats:SetWide(sideBySide and (width - actionWidth - spacing) or width)
-	self.stats:InvalidateLayout(true)
+	self.stats:SizeToContentsY()
 
 	local statsBottom = statsY + self.stats:GetTall()
 	local actionsX = width - actionWidth

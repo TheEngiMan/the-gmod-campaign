@@ -60,13 +60,38 @@ function PLUGIN:WrapRecoilScale(swep)
 	if (original ~= wrapped) then swep.GetRecoilScale = wrapped end
 end
 
+PLUGIN.sprintChecks = PLUGIN.sprintChecks or {}
+
+function PLUGIN:WrapSprintCheck(swep)
+	local original = swep.WantsSprint
+	if (not swep.IsSandSwep or not isfunction(original)) then return end
+
+	local wrapped = self.sprintChecks[original]
+	if (not wrapped) then
+		wrapped = function(weapon, owner, ...)
+			if (not ix.plugin.unloaded[self.uniqueID] and IsValid(owner) and owner:IsPlayer()
+				and owner:IsHEVSprintBlocked()) then
+				return false
+			end
+			return original(weapon, owner, ...)
+		end
+		self.sprintChecks[original] = wrapped
+		self.sprintChecks[wrapped] = wrapped
+	end
+
+	if (original ~= wrapped) then swep.WantsSprint = wrapped end
+end
+
 function PLUGIN:OnLoaded()
-	-- Sandstorm uses GetRecoilScale for shooting, viewmodel recoil, and underbarrel fire.
 	for _, swep in ipairs(weapons.GetList()) do
 		self:WrapRecoilScale(swep)
+		self:WrapSprintCheck(swep)
 	end
 	for _, entity in ents.Iterator() do
-		if (entity:IsWeapon()) then self:WrapRecoilScale(entity) end
+		if (entity:IsWeapon()) then
+			self:WrapRecoilScale(entity)
+			self:WrapSprintCheck(entity)
+		end
 	end
 end
 
@@ -74,7 +99,10 @@ function PLUGIN:OnEntityCreated(entity)
 	if (not entity:IsWeapon()) then return end
 	-- Existing weapon entities can have their own copy of the inherited method.
 	timer.Simple(0, function()
-		if (IsValid(entity)) then self:WrapRecoilScale(entity) end
+		if (IsValid(entity)) then
+			self:WrapRecoilScale(entity)
+			self:WrapSprintCheck(entity)
+		end
 	end)
 end
 
