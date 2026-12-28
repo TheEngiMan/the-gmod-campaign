@@ -160,6 +160,12 @@ function ITEM:CanWearClothing(client)
 	if not character then return false end
 	local model = character:GetModel()
 	local family = Schema:GetClothingModelFamily(client, model)
+	if CLIENT then
+		-- Helix's custom model setter replicates the player model, not the character variable.
+		local visibleModel = client:GetModel()
+		local visibleFamily = Schema:GetClothingModelFamily(client, visibleModel)
+		if visibleFamily then model, family = visibleModel, visibleFamily end
+	end
 	if self.replacementClothingFamily then
 		if family == self.replacementClothingFamily then
 			return self:GetData("equip", false) and character:GetData("oldModeloutfit") ~= nil

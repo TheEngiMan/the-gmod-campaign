@@ -11,3 +11,7 @@ ITEM.height = 1
 ITEM.clothingFamilies = {conscript = true}
 ITEM.outfitCategory = "patch"
 ITEM.bodyGroups = {patch = 1}
+
+function ITEM:ShouldRestoreBodygroups()
+	return false
+end

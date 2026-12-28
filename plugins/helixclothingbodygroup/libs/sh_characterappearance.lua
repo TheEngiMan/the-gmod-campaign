@@ -448,24 +448,26 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 
 	local model = client:GetModel()
 	local helmetHidesHair = HasWornArmor(client, "BMBS_GUARD_HELMET")
+	local armorMaskHidesHair = HasWornArmor(client, "BMBS_GUARD_MASK")
+	local armorHidesHair = helmetHidesHair or armorMaskHidesHair
 	local hideHair, headwearStyle, hideBeard = self:GetClothingAppearanceOverrides(character)
 	if not self:HasWillardHair(model) then
 		local modelPath = string.lower(model or "")
 		local info = self.lookupBodyGroups and self.lookupBodyGroups[modelPath]
 		local noHair = info and info.noHair
 		-- Both police model sets end in a blank mesh. Its index varies between heads.
-		if helmetHidesHair and (modelPath:match("^models/wn7new/metropolice_rebel_c24/")
+		if armorHidesHair and (modelPath:match("^models/wn7new/metropolice_rebel_c24/")
 			or modelPath:match("^models/wn7new/metropolice_c24/")) then
 			local index = client:FindBodygroupByName("hair")
 			if index and index >= 0 then noHair = math.max(client:GetBodygroupCount(index) - 1, 0) end
 		end
-		return ApplyHelmetHairBodygroup(client, modelPath, noHair, helmetHidesHair, hideHair)
+		return ApplyHelmetHairBodygroup(client, modelPath, noHair, armorHidesHair, hideHair)
 	end
 	client.ixHelmetHair = nil
 
 	local stored = character:GetData(APPEARANCE_GROUP_DATA_KEY)
-	hideHair = hideHair or helmetHidesHair
-	hideBeard = hideBeard or HasWornArmor(client, "BMBS_GUARD_MASK")
+	hideBeard = hideBeard or armorMaskHidesHair
+	hideHair = hideHair or armorHidesHair or hideBeard
 
 	if not istable(stored) and not hideHair and not hideBeard then
 		return false
@@ -489,7 +491,7 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 				local style = SanitizeBodygroupValue(stored[groupName], groupInfo)
 				local visibleStyle = style
 				if groupName == "hair" and hideHair then
-					if helmetHidesHair then
+					if armorHidesHair or (hideBeard and not headwearStyle) then
 						visibleStyle = 0
 					elseif not groupInfo.bald[style] then
 						-- Use the hat mesh only when the character has hair to cover.

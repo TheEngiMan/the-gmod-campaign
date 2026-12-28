@@ -4,6 +4,7 @@ Schema.author = ""
 Schema.description = "Supreme Operation"
 Schema.hideCharacterMenuLogo = true
 Schema.useNativeCrosshair = true
+Schema.legacyItemIDs = {conscript_patch_alt = "conscript_patch"}
 
 local chatIconFolder = "willardnetworks/chat/"
 Schema.chatboxIcons = {

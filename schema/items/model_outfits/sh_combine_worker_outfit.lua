@@ -1,5 +1,5 @@
 ITEM.name = "Combine Worker Outfit"
-ITEM.description = "A Combine worker uniform with an integrated helmet and mask."
+ITEM.description = "A Combine worker uniform, the same uniform the CWU workers wear, good for general work and protection."
 ITEM.model = "models/jmod/resources/hard_case_b.mdl"
 ITEM.outfitModel = "models/player/puntleycmb/worker.mdl"
 ITEM.iconModel = ITEM.outfitModel
