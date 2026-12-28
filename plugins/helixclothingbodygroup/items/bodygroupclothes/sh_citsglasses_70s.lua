@@ -10,5 +10,9 @@ ITEM.equipPriority = 3
 ITEM.outfitCategory = {"eyes"}
 
 ITEM.bodyGroups = {
-	["glasses"] = 2
+	["glasses"] = 3
 }
+
+ITEM.clothingFamilies = {citizen = true, conscript = true}
+
+ITEM.ShouldRestoreBodygroups = function() return false end

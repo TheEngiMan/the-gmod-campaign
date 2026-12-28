@@ -1,4 +1,5 @@
 ITEM.name = "M40 Gas Mask"
+ITEM.category = "Armor - Masks"
 ITEM.description = "A old military gas mask. Don't mistake military tier for better."
 ITEM.model = Model("models/willardnetworks/clothingitems/m40_item.mdl")
 ITEM.width = 1
@@ -7,9 +8,16 @@ ITEM.maxArmor = 0
 
 ITEM.equipPriority = 3
 
-ITEM.toxinProtection = 1
+ITEM.biohazardProtection = 1
+ITEM.maskEquipAnimation = true
+ITEM.equipSound = false
+ITEM.unequipSound = false
+ITEM.maxBiohazardDurability = 1000
 ITEM.outfitCategory = {"mouth","eyes"}
 
 ITEM.bodyGroups = {
 	["face"] = 3
 }
+
+ITEM.clothingFamilies = {citizen = true, conscript = true}
+ITEM.conscriptBodyGroups = {face = 1}

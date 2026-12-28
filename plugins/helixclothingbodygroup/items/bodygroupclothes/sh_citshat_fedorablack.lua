@@ -12,3 +12,6 @@ ITEM.outfitCategory = {"head"}
 ITEM.bodyGroups = {
 	["headwear"] = 10
 }
+
+ITEM.canColorize = true
+ITEM.proxyColorData = {HeadGearColor = Vector(1, 1, 1)}

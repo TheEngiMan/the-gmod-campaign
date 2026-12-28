@@ -12,3 +12,8 @@ ITEM.outfitCategory = {"eyes"}
 ITEM.bodyGroups = {
 	["glasses"] = 2
 }
+
+ITEM.canColorize = true
+ITEM.proxyColorData = {HeadGearColor = Vector(1, 1, 1)}
+
+ITEM.clothingFamilies = {citizen = true, conscript = true}

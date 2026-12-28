@@ -55,6 +55,37 @@ function Schema:NormalizeProxyColor(value)
 end
 
 if SERVER then
+	local PLUGIN = PLUGIN
+
+	function PLUGIN:RefreshClothingColors(client, proxies)
+		local character = client:GetCharacter()
+		local inventory = character and character:GetInventory()
+		if not inventory then return end
+
+		local worn = {}
+		local selection = character:GetData("clothingColorItems", {})
+		selection = istable(selection) and selection or {}
+		for _, item in pairs(inventory:GetItems()) do
+			if item.proxyColorData and item:GetData("equip", false) and item:CanWearClothing(client) then
+				for proxyName in pairs(proxies) do
+					local previous = worn[proxyName]
+					local selected = selection[proxyName]
+					if item.proxyColorData[proxyName] and (not previous or item.id == selected
+						or (previous.id ~= selected and item.id > previous.id)) then
+						worn[proxyName] = item
+					end
+				end
+			end
+		end
+
+		local stored = character:GetData("proxyColors", {})
+		for proxyName in pairs(proxies) do
+			local item = worn[proxyName]
+			local fallback = istable(stored) and Schema:NormalizeProxyColor(stored[proxyName]) or DEFAULT_COLOR
+			Schema:SetProxyColor(client, proxyName, item and item:GetClothingColor(proxyName) or fallback)
+		end
+	end
+
 	util.AddNetworkString(NET_SET_COLOR)
 	util.AddNetworkString(NET_REQUEST_COLORS)
 

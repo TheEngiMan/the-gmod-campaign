@@ -4,6 +4,7 @@ local outfitExtraSlots = {headgear = true, face = true}
 local hevExtraSlots = {headgear = true, face = true, outfit = true}
 local vestExtraSlots = {outfit = true}
 local noExtraSlots = {}
+local accessorySlots = {"bag", "satchel", "patch", "ifak", "radio"}
 
 local function GetWornArmorClass(client)
 	local vest = client:GetNW2Entity("BMBS_GUARD_VEST")
@@ -27,6 +28,19 @@ end
 local function HasOutfitCategory(item, category)
 	local categories = item.outfitCategory
 	return categories == category or (istable(categories) and table.HasValue(categories, category))
+end
+
+function Schema:GetClothingModelFamily(client, model)
+	model = string.lower(model or "")
+	if (model:find("vortigaunt", 1, true) or (FACTION_VORT and client:Team() == FACTION_VORT)) then
+		return "vortigaunt"
+	elseif (model:match("^models/willardnetworks/conscripts/")) then
+		return "conscript"
+	elseif (model:match("^models/wnpm_citizens/") or model:match("^models/willardnetworks/citizens/")) then
+		return "citizen"
+	elseif (model:match("^models/wn7new/metropolice_c24/") or model:match("^models/wn7new/metropolice_rebel_c24/")) then
+		return "metropolice"
+	end
 end
 
 function Schema:GetEquipmentSlot(item)
@@ -71,10 +85,15 @@ function Schema:GetEquipmentSlot(item)
 		return "feet"
 	end
 
+	for _, slot in ipairs(accessorySlots) do
+		if (HasOutfitCategory(item, slot)) then return slot end
+	end
+
 	return "equipmentRow"
 end
 
 function Schema:GetAdditionalEquipmentSlots(item)
+	if (item.additionalEquipmentSlots) then return item.additionalEquipmentSlots end
 	if (item.hevClass) then return hevExtraSlots end
 	if (item.occupiesOutfitSlot) then return vestExtraSlots end
 	if (HasOutfitCategory(item, "outfit")) then return outfitExtraSlots end
@@ -117,9 +136,11 @@ function Schema:GetEquipmentRowItems(items, excludedItem)
 end
 
 function Schema:CanPlayerEquipItem(client, item)
+	local character = client:GetCharacter()
+	if (character and (item.armorClass or item.hevClass or item.GetOutfitModel)
+		and self:GetClothingModelFamily(client, character:GetModel()) == "vortigaunt") then return false end
 	if (self:GetEquipmentSlot(item) ~= "equipmentRow") then return end
 
-	local character = client:GetCharacter()
 	local inventory = character and character:GetInventory()
 	if (not inventory) then return false end
 	if (item.invID ~= inventory.id) then return false end
@@ -152,11 +173,16 @@ function Schema:DoesEquipmentConflict(incoming, worn, action)
 	local wornSlot = self:GetEquipmentSlot(worn)
 	if (action == "LowerVisor") then return incoming.hasVisor and wornSlot == "face" end
 
+	if (incoming.replacementClothingFamily and worn.FitsClothingFamily
+		and not worn:FitsClothingFamily(incoming.replacementClothingFamily)) then return true end
+
 	local armor = incoming.armorClass or incoming.hevClass or worn.armorClass or worn.hevClass
+	if (not armor and (incoming.reservesClothingSlots or worn.reservesClothingSlots)) then return true end
+
 	return (incomingSlot == wornSlot and (armor or incomingSlot == "outfit"))
 		or (wornSlot == "face" and self:HelmetReservesFaceSlot(incoming))
-		or self:GetAdditionalEquipmentSlots(incoming)[wornSlot]
-		or self:GetAdditionalEquipmentSlots(worn)[incomingSlot]
+		or (not (incoming.reservesClothingSlots and worn.armorClass) and self:GetAdditionalEquipmentSlots(incoming)[wornSlot])
+		or (not (worn.reservesClothingSlots and incoming.armorClass) and self:GetAdditionalEquipmentSlots(worn)[incomingSlot])
 		or (incoming.hevClass and (worn.armorClass or worn.isHelmet))
 		or (incoming.CheckForOverlappingSlots and incoming:CheckForOverlappingSlots(worn))
 		or (worn.CheckForOverlappingSlots and worn:CheckForOverlappingSlots(incoming))

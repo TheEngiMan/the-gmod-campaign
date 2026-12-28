@@ -82,8 +82,12 @@ function PLUGIN:IsWillardVortigauntModel(model)
 	return isstring(model) and string.lower(model) == WILLARD_VORTIGAUNT_MODEL
 end
 
+function PLUGIN:HasWillardHair(model)
+	return self:IsWillardCitizenModel(model) or (isstring(model) and string.lower(model):match("^models/willardnetworks/conscripts/") ~= nil)
+end
+
 function PLUGIN:IsSupportedAppearanceModel(model)
-	return self:IsWillardCitizenModel(model) or self:IsWillardVortigauntModel(model)
+	return self:HasWillardHair(model) or self:IsWillardVortigauntModel(model)
 end
 
 function PLUGIN:IsAppearanceAllowed(payload, client)
@@ -167,6 +171,7 @@ function PLUGIN:GetModelAppearanceBodygroups(entity, model)
 
 			local choices = {}
 			local allowed = {}
+			local bald = {}
 			local submodels = groupData and groupData.submodels
 
 			if istable(submodels) then
@@ -180,12 +185,16 @@ function PLUGIN:GetModelAppearanceBodygroups(entity, model)
 
 						-- The final WN hair submodels are internal "fake" meshes used
 						-- by equipment. They are not character hairstyles.
-						local isTechnicalHair = groupName == "hair" and isstring(submodel)
-							and string.find(string.lower(submodel), "fake", 1, true) ~= nil
+						local hairName = groupName == "hair" and isstring(submodel) and string.lower(submodel)
+						local isTechnicalHair = hairName and string.find(hairName, "fake", 1, true)
 
 						if value >= 0 and value < rawCount and not isTechnicalHair then
 							choices[#choices + 1] = value
 							allowed[value] = true
+							if hairName and (hairName == "" or hairName:match("^empty") or hairName:match("^blank")
+								or string.find(hairName, "bald", 1, true)) then
+								bald[value] = true
+							end
 						end
 					end
 				end
@@ -196,11 +205,12 @@ function PLUGIN:GetModelAppearanceBodygroups(entity, model)
 			if #choices == 0 then
 				local maximum = rawCount - 1
 
-				if groupName == "hair" and self:IsWillardCitizenModel(model) then
+				if groupName == "hair" and self:HasWillardHair(model) then
 					if string.find(model, "/female_", 1, true) then
 						maximum = math.min(maximum, 15)
 					elseif string.find(model, "/male_", 1, true) then
-						maximum = math.min(maximum, 13)
+						maximum = math.min(maximum, 14)
+						if model:match("/male_04%.mdl$") then bald[0] = true end
 					end
 				end
 
@@ -214,7 +224,8 @@ function PLUGIN:GetModelAppearanceBodygroups(entity, model)
 			result[groupName] = {
 				index = index,
 				choices = choices,
-				allowed = allowed
+				allowed = allowed,
+				bald = bald
 			}
 		end
 	end
@@ -412,6 +423,24 @@ local function ApplyHelmetHairBodygroup(client, model, noHair, helmetHidesHair, 
 	return true
 end
 
+function PLUGIN:PreserveCharacterBodygroups(client, character, info)
+	local stored = character:GetData(APPEARANCE_GROUP_DATA_KEY)
+	if istable(stored) then return stored end
+
+	info = info or self:GetModelAppearanceBodygroups(client, client:GetModel())
+	local native = character:GetData("groups", {})
+	stored = {}
+	for _, groupName in ipairs(APPEARANCE_GROUP_NAMES) do
+		local group = info[groupName]
+		if group then
+			local saved = istable(native) and (native[group.index] or native[tostring(group.index)])
+			stored[groupName] = SanitizeBodygroupValue(saved or client:GetBodygroup(group.index), group)
+		end
+	end
+	character:SetData(APPEARANCE_GROUP_DATA_KEY, stored)
+	return stored
+end
+
 function PLUGIN:ApplyCharacterBodygroups(client, character)
 	if not SERVER or not IsValid(client) or not character then
 		return false
@@ -420,7 +449,7 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 	local model = client:GetModel()
 	local helmetHidesHair = HasWornArmor(client, "BMBS_GUARD_HELMET")
 	local hideHair, headwearStyle, hideBeard = self:GetClothingAppearanceOverrides(character)
-	if not self:IsWillardCitizenModel(model) then
+	if not self:HasWillardHair(model) then
 		local modelPath = string.lower(model or "")
 		local info = self.lookupBodyGroups and self.lookupBodyGroups[modelPath]
 		local noHair = info and info.noHair
@@ -444,22 +473,7 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 
 	local info = self:GetModelAppearanceBodygroups(client, model)
 
-	if not istable(stored) then
-		-- Preserve the visible styles of older characters before applying the
-		-- temporary clothing overrides so removal can restore their appearance.
-		stored = {}
-
-		for _, groupName in ipairs(APPEARANCE_GROUP_NAMES) do
-			local groupInfo = info[groupName]
-
-			if groupInfo then
-				local current = isfunction(client.GetBodygroup) and client:GetBodygroup(groupInfo.index) or 0
-				stored[groupName] = SanitizeBodygroupValue(current, groupInfo)
-			end
-		end
-
-		character:SetData(APPEARANCE_GROUP_DATA_KEY, stored)
-	end
+	stored = self:PreserveCharacterBodygroups(client, character, info)
 
 	local nativeGroups = character:GetData("groups", {})
 	nativeGroups = istable(nativeGroups) and nativeGroups or {}
@@ -473,7 +487,18 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 
 			if groupInfo then
 				local style = SanitizeBodygroupValue(stored[groupName], groupInfo)
-				client:SetBodygroup(groupInfo.index, groupName == "beard" and hideBeard and 0 or style)
+				local visibleStyle = style
+				if groupName == "hair" and hideHair then
+					if helmetHidesHair then
+						visibleStyle = 0
+					elseif not groupInfo.bald[style] then
+						-- Use the hat mesh only when the character has hair to cover.
+						visibleStyle = client:GetBodygroupCount(groupInfo.index) - 1
+					end
+				elseif groupName == "beard" and hideBeard then
+					visibleStyle = 0
+				end
+				client:SetBodygroup(groupInfo.index, visibleStyle)
 				applied = true
 
 				if tonumber(nativeGroups[groupInfo.index] or nativeGroups[tostring(groupInfo.index)]) ~= style then
@@ -488,14 +513,6 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 				end
 			end
 		end
-	end
-
-	if hideHair and info.hair then
-		-- The last citizen mesh adds fake hair for clothing hats. Helmets use
-		-- the default scalp instead, without changing the saved hairstyle.
-		local style = helmetHidesHair and 0 or math.max(client:GetBodygroupCount(info.hair.index) - 1, 0)
-		client:SetBodygroup(info.hair.index, style)
-		applied = true
 	end
 
 	if hideHair and headwearStyle then
@@ -600,7 +617,7 @@ function PLUGIN:WriteCreationAppearance(client, payload, newData)
 
 	-- Vortigaunts only use the selected skin. The remaining appearance fields
 	-- belong to the Willard citizen hair and beard setup.
-	if not self:IsWillardCitizenModel(model) then
+	if not self:HasWillardHair(model) then
 		return
 	end
 
@@ -704,7 +721,7 @@ if CLIENT then
 			local model = entity:GetModel()
 			entity:SetSkin(math.Clamp(appearance.skin, 0, skinCount - 1))
 
-			if self:IsWillardCitizenModel(model) then
+			if self:HasWillardHair(model) then
 				local entityGroups = self:GetModelAppearanceBodygroups(entity, model)
 
 				if entityGroups.hair then
@@ -799,7 +816,7 @@ if CLIENT then
 		end
 
 		local model, defaultSkin = self:GetPayloadModel(payload, LocalPlayer())
-		local isCitizen = self:IsWillardCitizenModel(model)
+		local isCitizen = self:HasWillardHair(model)
 		local isVortigaunt = self:IsWillardVortigauntModel(model)
 		local skinCount = self:GetPayloadSkinCount(payload, LocalPlayer())
 		local bodygroupInfo = self:GetPayloadBodygroupInfo(payload, LocalPlayer())

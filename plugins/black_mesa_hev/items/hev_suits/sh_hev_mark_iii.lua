@@ -3,6 +3,7 @@ ITEM.description = "HEV Mark 3, a heavily upgraded version of Mk2 which was used
 ITEM.model = "models/bmbs/hev_mark3_suit.mdl"
 ITEM.iconModel = "models/bmbs/hev_mark3_bonemerge.mdl"
 ITEM.hevClass = "item_hev_mark_iii"
+ITEM.biohazardProtection = 1
 ITEM.hevSlots = {"stim", "stim", "stim"}
 local camera = Vector(85, -160, 67)
 ITEM.iconCam = {

@@ -3,6 +3,7 @@
 local glyphTint = ix.campaignInventory.SlotGray(12)
 local slotBackground = Color(20, 20, 20, 50)
 local queuedArmorOutline = Color(206, 196, 191, 160)
+local hevSlotOutlines = {III = Color(255, 255, 100, 90), IV = Color(255, 190, 0, 90)}
 local effectTint = Color(206, 196, 191)
 local conditionColors = {
 	warmth = Color(146, 108, 89)
@@ -20,6 +21,14 @@ local overflowGlyph = "icons/inventory/backpack_icon.png"
 local syncInterval = 0.15
 
 local equipmentTileSize = 85
+local accessorySlots = {
+	{key = "bag", material = "icons/inventory/backpack_icon.png", groups = {"bag", "cp_Bag"}},
+	{key = "satchel", material = "icon16/briefcase.png", groups = {"satchel"}},
+	{key = "patch", material = "icon16/tag_blue.png", groups = {"patch"}},
+	{key = "ifak", material = "icon16/heart.png", groups = {"ifak"}},
+	{key = "radio", material = "icon16/transmit.png", groups = {"radio"}}
+}
+
 local equipmentSlots = {
 	{key = "headgear", material = "icons/icon_headgear.png", row = 1, column = 1},
 	{key = "face", material = "icons/icon_head.png", row = 2, column = 1},
@@ -57,13 +66,8 @@ local openEyeFlexes = {
 
 local function GetEffects(client, character)
 	local effects = {}
-	local now = CurTime()
-
-	if (math.max(client:GetNetVar("toxinProtection", 0), client:GetLocalVar("toxinProtection", 0)) > now) then
-		effects[#effects + 1] = {"Toxin protection", "buffs/spores.png"}
-	elseif (math.max(client:GetNetVar("toxinResistance", 0), client:GetLocalVar("toxinResistance", 0)) > now) then
-		effects[#effects + 1] = {"Toxin resistance", "buffs/spores.png"}
-	end
+	local protection = Schema:GetBiohazardProtectionLabel(Schema:GetBiohazardProtection(client, character))
+	if (protection) then effects[#effects + 1] = {protection, Schema.biohazardStatusIcon, 160} end
 
 	if (client:GetLocalVar("CigaretteEffect", 0) > 0) then
 		effects[#effects + 1] = {"Nicotine", "buffs/energized.png"}
@@ -126,7 +130,7 @@ local function PaintEffectIcon(panel, width, height)
 	if (panel.texture) then
 		local padding = math.Round(math.min(width, height) * (2 / 15))
 		surface.SetMaterial(panel.texture)
-		surface.SetDrawColor(effectTint)
+		surface.SetDrawColor(effectTint.r, effectTint.g, effectTint.b, panel.effectAlpha or 255)
 		surface.DrawTexturedRect(padding, padding, width - padding * 2, height - padding * 2)
 	end
 end
@@ -326,6 +330,10 @@ function SLOT:Paint(width, height)
 end
 
 function SLOT:PaintOver(width, height)
+	if (self.hevOutline) then
+		surface.SetDrawColor(self.hevOutline)
+		surface.DrawOutlinedRect(0, 0, width, height)
+	end
 	if (self.queuedItem or self.removing) then
 		surface.SetDrawColor(queuedArmorOutline)
 		surface.DrawOutlinedRect(1, 1, width - 2, height - 2)
@@ -406,7 +414,7 @@ end
 
 -- Equipment grid layout --------------------------------------------------------------------------
 
-local function GetEquipmentLayout(width, height, gap)
+local function GetEquipmentLayout(width, height, gap, rows)
 	local available = height - ix.campaignMenu.ReferenceSize(23)
 	local minPitch = gap + 1
 	local pitch = math.max(minPitch, math.min(equipmentTileSize + gap, math.floor((width + gap) / 3)))
@@ -416,7 +424,7 @@ local function GetEquipmentLayout(width, height, gap)
 		columns = math.max(1, math.floor((width + gap) / pitch))
 		hotbarHeight = math.ceil(Schema.equipmentRowSize / columns) * pitch - gap
 
-		if (pitch <= minPitch or equipmentGridRows * pitch + hotbarHeight <= available) then
+		if (pitch <= minPitch or rows * pitch + hotbarHeight <= available) then
 			break
 		end
 
@@ -480,11 +488,20 @@ function PANEL:Init()
 		self:PaintConditions(width)
 	end
 
-	for _, definition in ipairs(equipmentSlots) do
+	self.visibleAccessories = {}
+	local function addEquipmentSlot(definition)
 		local slot = self:Add("ixDossierEquipmentSlot")
 		slot:Describe(self, definition.material)
 		slot.equipmentSlot = definition.key
 		self.equipment[definition.key] = slot
+		return slot
+	end
+
+	for _, definition in ipairs(equipmentSlots) do
+		addEquipmentSlot(definition)
+	end
+	for _, definition in ipairs(accessorySlots) do
+		addEquipmentSlot(definition):SetVisible(false)
 	end
 
 	self.equipmentOverflow = self:Add("DHorizontalScroller")
@@ -523,6 +540,7 @@ function PANEL:GetEquipmentDropTarget(item, hoveredSlot)
 		return
 	end
 
+	if (item.CanWearClothing and not item:CanWearClothing(LocalPlayer())) then return end
 	local category = Schema:GetEquipmentSlot(item)
 	if (category ~= "equipmentRow") then
 		local slot = self.equipment[category]
@@ -531,7 +549,7 @@ function PANEL:GetEquipmentDropTarget(item, hoveredSlot)
 		end
 		if ((category == "headgear" or category == "face") and slot and slot.item and slot.item.hevClass) then return end
 		if (category == "face" and slot and Schema:HelmetReservesFaceSlot(slot.item)) then return end
-		if (slot and slot.queuedItem ~= item) then return slot end
+		if (IsValid(slot) and slot:IsVisible() and slot.queuedItem ~= item) then return slot end
 		return
 	end
 
@@ -636,7 +654,8 @@ function PANEL:PerformLayout(width, height)
 	local palette = ix.campaignMenu
 	local scale = palette.ReferenceSize
 	local gap = scale(2)
-	local pitch, hotbarColumns, hotbarHeight = GetEquipmentLayout(width, height, gap)
+	local accessoryRows = math.ceil(#self.visibleAccessories / 2)
+	local pitch, hotbarColumns, hotbarHeight = GetEquipmentLayout(width, height, gap, equipmentGridRows + accessoryRows)
 	local gearSize = pitch - gap
 	local equipmentRowY = height - hotbarHeight
 	local gearY = equipmentRowY - pitch * equipmentGridRows
@@ -654,6 +673,12 @@ function PANEL:PerformLayout(width, height)
 	for _, definition in ipairs(equipmentSlots) do
 		local slot = self.equipment[definition.key]
 		slot:SetPos((definition.column - 1) * pitch, gearY + (definition.row - 1) * pitch)
+		slot:SetSize(gearSize, gearSize)
+	end
+
+	for index, slot in ipairs(self.visibleAccessories) do
+		local offset = index - 1
+		slot:SetPos((offset % 2) * pitch, gearY - (accessoryRows - math.floor(offset / 2)) * pitch)
 		slot:SetSize(gearSize, gearSize)
 	end
 
@@ -698,7 +723,7 @@ function PANEL:PerformLayout(width, height)
 	end
 end
 
-function PANEL:LayoutHEVSlots(rightEdge)
+function PANEL:LayoutHEVSlots(parent, right, y, cell, columns, gap)
 	local panel = self.hevSlotPanel
 	if (not IsValid(panel)) then return 0 end
 	if (self.hevSlotCount == 0) then
@@ -706,39 +731,35 @@ function PANEL:LayoutHEVSlots(rightEdge)
 		return 0
 	end
 
-	local x, y = self:GetPos()
-	local width, height = self:GetSize()
-	local scale = ix.campaignMenu.ReferenceSize
-	local gap = scale(2)
-	local pitch, columns = GetEquipmentLayout(width, height, gap)
-	local hotbarWidth = math.min(columns, Schema.equipmentRowSize) * pitch - gap
-	x = x + hotbarWidth + scale(8)
+	local slotSize = math.max(1, cell - gap)
+	local rowColumns = math.min(columns, self.hevSlotCount)
+	local width = (rowColumns - 1) * cell + slotSize
+	local height = (math.ceil(self.hevSlotCount / columns) - 1) * cell + slotSize
 
-	local slotPitch = math.min(pitch, math.floor((rightEdge - x + gap) / self.hevSlotCount))
-	local slotSize = slotPitch - gap
-	if (slotSize < 1) then
-		panel:SetVisible(false)
-		return 0
-	end
-
-	panel:SetPos(x, y + height - slotSize)
-	panel:SetSize(self.hevSlotCount * slotPitch - gap, slotSize)
+	if (panel:GetParent() ~= parent) then panel:SetParent(parent) end
+	panel:SetPos(right - rowColumns * cell, y)
+	panel:SetSize(width, height)
 	panel:SetVisible(true)
 
 	local moduleOffset, stimOffset = 0, self.hevSlotCount - self.hevStimCount
 	for index = 1, self.hevSlotCount do
 		local slot = self.hevSlots[index]
+		local offset
 		if (slot.hevItemID == "stim") then
-			slot:SetPos(stimOffset * slotPitch, 0)
+			offset = stimOffset
 			stimOffset = stimOffset + 1
 		else
-			slot:SetPos(moduleOffset * slotPitch, 0)
+			offset = moduleOffset
 			moduleOffset = moduleOffset + 1
 		end
+		local row = math.floor(offset / columns)
+		local slotsInRow = math.min(columns, self.hevSlotCount - row * columns)
+		local column = rowColumns - slotsInRow + offset % columns
+		slot:SetPos(column * cell, row * cell)
 		slot:SetSize(slotSize, slotSize)
 	end
 
-	return slotSize
+	return height
 end
 
 function PANEL:SyncEquipment(character)
@@ -805,6 +826,8 @@ function PANEL:SyncEquipment(character)
 		end
 	end
 	local slotCount = suit and #suit.hevSlots or 0
+	local suitMark = suit and suit.hevClass and scripted_ents.GetMember(suit.hevClass, "SuitType")
+	local slotOutline = suitMark and hevSlotOutlines[suitMark]
 	if (slotCount > 0 and not IsValid(self.hevSlotPanel)) then
 		self.hevSlotPanel = self:GetParent():Add("Panel")
 		self.hevSlotPanel:SetZPos(1)
@@ -823,6 +846,7 @@ function PANEL:SyncEquipment(character)
 		local uniqueID = suit.hevSlots[index]
 		if (uniqueID == "stim") then stimCount = stimCount + 1 end
 		slot:SetHEVSlot(index, uniqueID)
+		slot.hevOutline = slotOutline
 		slot:SetEquipment(item, queuedHEV[index], item and removing[item.id])
 		slot:SetVisible(true)
 		if (item) then rowIDs[item:GetID()] = true end
@@ -876,7 +900,8 @@ function PANEL:SyncEquipment(character)
 	for _, entry in ipairs(equipped) do
 		local item, id, category = entry.item, entry.id, entry.category
 
-		if (self.equipment[category] and not byCategory[category]) then
+		local reserved = byCategory[category]
+		if (self.equipment[category] and (not reserved or (item.armorClass and reserved.reservesClothingSlots))) then
 			byCategory[category] = item
 			if (item.armorClass) then previewArmor[category] = item end
 		else
@@ -1100,6 +1125,30 @@ function PANEL:SyncPortrait(client, character)
 	self:SyncPortraitBonemerges(client, entity)
 end
 
+function PANEL:SyncAccessorySlots(client)
+	local model = client:GetModel()
+	if (model == self.accessoryModel) then return end
+	self.accessoryModel = model
+
+	local visible = {}
+	for _, definition in ipairs(accessorySlots) do
+		local slot = self.equipment[definition.key]
+		local supported = false
+		for _, group in ipairs(definition.groups) do
+			local index = client:FindBodygroupByName(group)
+			if (index >= 0 and client:GetBodygroupCount(index) > 1) then
+				supported = true
+				break
+			end
+		end
+		slot:SetVisible(supported)
+		if (supported) then visible[#visible + 1] = slot end
+	end
+
+	self.visibleAccessories = visible
+	self:InvalidateLayout()
+end
+
 function PANEL:Think()
 	local now = RealTime()
 	if (now < self.nextSync) then
@@ -1126,6 +1175,7 @@ function PANEL:Think()
 	SetLabelText(self.name, character:GetName())
 	SetLabelText(self.faction, faction and L(faction.name) or "")
 	self:SyncPortrait(client, character)
+	self:SyncAccessorySlots(client)
 	self:SyncEquipment(character)
 
 	local effects = GetEffects(client, character)
@@ -1169,6 +1219,7 @@ function PANEL:SyncEffects(effects)
 			elseif (icon.effectName ~= effect[1]) then
 				icon.effectName = effect[1]
 				icon.texture = ix.campaignMenu.GetIcon(effect[2])
+				icon.effectAlpha = effect[3] or 255
 				icon:Stop()
 				icon:SetAlpha(90)
 				icon:AlphaTo(255, 0.16, 0)

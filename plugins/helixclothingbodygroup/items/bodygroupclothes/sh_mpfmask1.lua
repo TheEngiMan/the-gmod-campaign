@@ -7,7 +7,11 @@ ITEM.maxArmor = 0
 ITEM.category			= "Clothing - Combine"
 ITEM.permit				= "combine"
 
-ITEM.toxinProtection = 1
+ITEM.biohazardProtection = 1
+ITEM.maskEquipAnimation = true
+ITEM.equipSound = false
+ITEM.unequipSound = false
+ITEM.maxBiohazardDurability = 2000
 ITEM.equipPriority = 2
 
 ITEM.outfitCategory = {"head","mouth","eyes"}

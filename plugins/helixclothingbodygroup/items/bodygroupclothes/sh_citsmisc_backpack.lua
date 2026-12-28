@@ -16,3 +16,5 @@ ITEM.bodyGroups = {
 	["bag"] = 1,
 	["cp_Bag"] = 1
 }
+
+ITEM.clothingFamilies = {citizen = true, metropolice = true}

@@ -2,7 +2,6 @@ local PLUGIN = PLUGIN
 local masterVolume = GetConVar("volume")
 local skipHold = 1
 local transitionTime = 1
-local minTransitionTime = 0.25
 local spawnSyncTimeout = 2
 
 local playerHTML = [[
@@ -22,7 +21,7 @@ local playerHTML = [[
 
 		function playIntro(options) {
 			video.addEventListener("playing", function () { cutscene.playing(); });
-			video.addEventListener("ended", function () { cutscene.finished(); });
+			video.addEventListener("ended", function () { cutscene.ending(); });
 			video.addEventListener("error", function () { cutscene.failed(); });
 			video.volume = options.volume;
 			video.src = options.url;
@@ -35,7 +34,7 @@ local playerHTML = [[
 			function checkEnding() {
 				var remaining = video.duration - video.currentTime;
 				if (video.currentTime > 0 && isFinite(remaining) && remaining <= options.transitionTime) {
-					cutscene.ending(Math.max(0, remaining));
+					cutscene.ending();
 				} else if (!video.ended && !video.error) {
 					requestAnimationFrame(checkEnding);
 				}
@@ -126,12 +125,23 @@ local function MuteBackgroundAudio(intro)
 	end
 end
 
-local function RequestSpawn(intro, videoEndAt, message)
+local function BeginOutro(intro, now)
+	if (intro.outroAt) then return end
+
+	if (intro.playbackDeadline and IsValid(intro.video)) then
+		intro.outroAt = now
+		intro.video:RunJavascript("fadeIntroAudio(" .. transitionTime .. ");")
+	else
+		intro.outroAt = now - transitionTime
+	end
+end
+
+local function RequestSpawn(intro, message)
 	if (PLUGIN.activeIntro ~= intro or intro.finishSent or intro.spawnedAt) then
 		return
 	end
 
-	intro.videoEndAt = videoEndAt
+	BeginOutro(intro, RealTime())
 	if (message) then
 		chat.AddText(Color(235, 155, 90), "[Cutscene] " .. message)
 	end
@@ -144,15 +154,7 @@ end
 
 local function RevealWorld(intro, now)
 	intro.revealAt = now
-	intro.fadeDuration = intro.videoEndAt and math.Clamp(intro.videoEndAt - now, minTransitionTime, transitionTime)
-		or transitionTime
-	local duration = string.format("%.3f", intro.fadeDuration)
-	if (IsValid(intro.video) and intro.documentReady) then
-		intro.video:RunJavascript("fadeIntroAudio(" .. duration .. ");")
-	end
-
-	-- Release the Source mixer over the same interval as the video and streamed audio.
-	RunConsoleCommand("soundfade", "100", "0", "0", duration)
+	RunConsoleCommand("soundfade", "100", "0", "0", tostring(transitionTime))
 	if (IsValid(intro.menu)) then
 		intro.menu:Remove()
 	end
@@ -176,7 +178,7 @@ local function OpenIntro(intro)
 	panel:SetCursor("blank")
 	panel:SetDrawOnTop(true)
 	panel.Paint = function(_, width, height)
-		if (intro.revealAt and intro.documentReady and IsValid(intro.video)) then
+		if (intro.revealAt) then
 			return
 		end
 
@@ -190,7 +192,16 @@ local function OpenIntro(intro)
 	panel.OnMousePressed = panel.OnKeyCodePressed
 
 	function panel:PaintOver(width, height)
-		if ((not intro.showSkipHint and not intro.holdStarted) or intro.finishSent or intro.spawnedAt) then
+		if (intro.outroAt) then
+			local now = RealTime()
+			local opacity = intro.revealAt and (1 - (now - intro.revealAt) / transitionTime)
+				or (now - intro.outroAt) / transitionTime
+			surface.SetDrawColor(0, 0, 0, 255 * math.Clamp(opacity, 0, 1))
+			surface.DrawRect(0, 0, width, height)
+			return
+		end
+
+		if (not intro.showSkipHint and not intro.holdStarted) then
 			return
 		end
 
@@ -229,21 +240,18 @@ local function OpenIntro(intro)
 		self:AddFunction("cutscene", "playing", function()
 			intro.playbackDeadline = intro.playbackDeadline or (RealTime() + intro.limit)
 		end)
-		self:AddFunction("cutscene", "ending", function(remaining)
-			RequestSpawn(intro, RealTime() + remaining)
-		end)
-		self:AddFunction("cutscene", "finished", function()
-			RequestSpawn(intro, RealTime())
+		self:AddFunction("cutscene", "ending", function()
+			RequestSpawn(intro)
 		end)
 		self:AddFunction("cutscene", "failed", function()
-			RequestSpawn(intro, nil, "The intro could not be played.")
+			RequestSpawn(intro, "The intro could not be played.")
 		end)
 
 		local url = intro.url
 		if (url == "bundled") then
 			local data = file.Read(PLUGIN.introVideoPath, "GAME")
 			if (not data or data == "") then
-				RequestSpawn(intro, nil, "The bundled intro video is missing on this client.")
+				RequestSpawn(intro, "The bundled intro video is missing on this client.")
 				return
 			end
 
@@ -261,14 +269,21 @@ local function OpenIntro(intro)
 		MuteBackgroundAudio(intro)
 
 		local now = RealTime()
+		local isBlack = intro.outroAt and now >= intro.outroAt + transitionTime
+		if (isBlack and IsValid(video)) then
+			video:Remove()
+		end
+
 		if (intro.revealAt) then
-			local progress = math.Clamp((now - intro.revealAt) / intro.fadeDuration, 0, 1)
-			self:SetAlpha(255 * (1 - progress))
+			local progress = math.Clamp((now - intro.revealAt) / transitionTime, 0, 1)
 			SetBackgroundVolume(intro, progress)
 			if (progress >= 1) then
 				RemoveIntro(intro)
 			end
 		elseif (intro.spawnedAt) then
+			BeginOutro(intro, now)
+			if (not isBlack) then return end
+
 			local client = LocalPlayer()
 			local character = IsValid(client) and client:GetCharacter()
 			-- The server confirms the spawn before the client's player state necessarily updates.
@@ -281,9 +296,9 @@ local function OpenIntro(intro)
 		elseif (intro.finishSent) then
 			return
 		elseif (intro.playbackDeadline and now >= intro.playbackDeadline - transitionTime) then
-			RequestSpawn(intro, intro.playbackDeadline)
+			RequestSpawn(intro)
 		elseif (not intro.playbackDeadline and now >= loadDeadline) then
-			RequestSpawn(intro, nil, "The intro took too long to load.")
+			RequestSpawn(intro, "The intro took too long to load.")
 		elseif (ix.util.UpdateEnterHold(intro, now, skipHold)) then
 			RequestSpawn(intro)
 		end

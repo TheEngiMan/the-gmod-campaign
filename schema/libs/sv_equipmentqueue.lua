@@ -4,7 +4,7 @@ local equipmentActions = {Equip = true, AEquip = true, EquipUn = false, BUnequip
 
 function Schema:SetEquipmentProgress(client, item, equip, start, finish)
 	local label = (equip and "Equipping " or "Unequipping ") .. item:GetName()
-	local progress = {text = label, start = start, finish = finish}
+	local progress = {text = label, start = start, finish = finish, slowMovement = equip and finish > start + equipmentDelay}
 	client:SetLocalVar("equipmentProgress", progress)
 	return progress
 end
@@ -13,6 +13,32 @@ function Schema:ClearEquipmentProgress(client, progress)
 	if (progress and client:GetLocalVar("equipmentProgress") == progress and CurTime() < progress.finish) then
 		client:SetLocalVar("equipmentProgress", nil)
 	end
+end
+
+local function StartMaskAnimation(client, item, removing)
+	local model = item:GetModel()
+	if (not model or not file.Exists(model, "GAME") or not file.Exists("models/bmbs/c_hands.mdl", "GAME")) then return end
+
+	local previous = client:GetActiveWeapon()
+	local weapon = client:Give("ix_mask_equip", true)
+	if (not IsValid(weapon)) then return end
+
+	weapon.ixEquipOwner = client
+	weapon.ixEquipCharacter = client:GetCharacter()
+	weapon.ixEquipItem = item
+	weapon.BMBSPreviousWeapon = previous
+	weapon:SetNW2String("ixMaskEquipModel", model)
+	weapon:SetNW2Bool("ixMaskUnequipping", removing)
+	client:SelectWeapon(weapon:GetClass())
+
+	local holsterUntil = IsValid(previous) and previous.GetHolsterTo and previous:GetHolsterTo() == weapon
+		and previous.GetHolsterAt and previous:GetHolsterAt()
+	local switchTimeout = math.max(0.75, (holsterUntil or CurTime()) - CurTime() + 0.75)
+	timer.Simple(switchTimeout, function()
+		if (IsValid(weapon) and weapon:GetNW2Float("ixMaskEquipStart", 0) <= 0) then weapon:Remove() end
+	end)
+
+	return weapon
 end
 
 local function ClearEquipmentQueue(client)
@@ -169,7 +195,7 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 					local definition = item.class and weapons.Get(item.class)
 					local registered = item.class and list.Get("Weapon")[item.class]
 					if ((not definition and not registered)
-						or (item.isSandstormWeapon and (not definition or not definition.IsSandSwep or not definition.SetMags))) then
+						or (item.isSandstormWeapon and not item:IsSupportedSandstormWeapon(definition))) then
 						client:Notify("This weapon is unavailable.")
 						return true
 					end
@@ -195,10 +221,19 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 				running.deferred = true
 				return true
 			end
-		elseif (not equip and not running.removalStarted) then
+		elseif (not equip and not item.maskEquipAnimation and not running.removalStarted) then
 			local weapon = hook.Run("StartEquipmentRemovalAnimation", client, item)
 			if (IsValid(weapon)) then
 				running.removalStarted = true
+				running.deferred = true
+				return true
+			end
+		end
+		if (item.maskEquipAnimation and not running.maskAnimationStarted) then
+			local weapon = StartMaskAnimation(client, item, not equip)
+			if (IsValid(weapon)) then
+				running.maskAnimationStarted = true
+				running.maskAnimationWeapon = weapon
 				running.deferred = true
 				return true
 			end
@@ -244,6 +279,7 @@ function Schema:PlayerPostThink(client)
 		local replacement = request.replacement
 		if (not IsCurrent(request) or (replacement and not IsCurrent(replacement))) then
 			self:ClearEquipmentProgress(client, request.progress)
+			if (IsValid(request.maskAnimationWeapon)) then request.maskAnimationWeapon:Remove() end
 			table.remove(queue, index)
 			changed = true
 		end
@@ -253,7 +289,7 @@ function Schema:PlayerPostThink(client)
 	if (not request) then return end
 
 	local now = CurTime()
-	local busy = hook.Run("IsEquipmentAnimationPlaying", client)
+	local busy = IsValid(request.maskAnimationWeapon) or hook.Run("IsEquipmentAnimationPlaying", client)
 	local interrupt = busy and not request.equip and not request.removalStarted
 		and hook.Run("CanInterruptEquipmentAnimation", client, request.item)
 	if (busy and not interrupt) then
@@ -269,6 +305,9 @@ function Schema:PlayerPostThink(client)
 		end
 		local delay = outfit and not request.waitingForOutfitSwap and outfitDelay or equipmentDelay
 		request.readyAt = now + delay
+		if (request.equip and request.item.GetOutfitModel and delay == outfitDelay) then
+			client:EmitSound("foley/inventory/choreo_foley_jacket3.wav", 60)
+		end
 		if (request.action ~= "LowerVisor") then
 			request.progress = self:SetEquipmentProgress(client, request.item, request.equip, now, request.readyAt)
 		end

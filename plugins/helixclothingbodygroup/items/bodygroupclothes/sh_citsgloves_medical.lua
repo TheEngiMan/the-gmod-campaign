@@ -12,3 +12,5 @@ ITEM.outfitCategory = {"hands"}
 ITEM.bodyGroups = {
 	["hands"] = 3
 }
+
+ITEM.clothingFamilies = {citizen = true, conscript = true}

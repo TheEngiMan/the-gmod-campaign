@@ -14,12 +14,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ]]
 PLUGIN.readme = [[
-Makes player corpses stay on the map after the player has respawned. Items can also be set to drop into the ragdoll's inventory
-upon death.
-
-## Enabling drops
-To allow items to be put into a corpse's inventory when a player dies, you must set the `dropItemsOnDeath` config to `true`,
-and then add `ITEM.bDropOnDeath = true` to any item that you want to be placed into the inventory.
+Player corpses remain after respawn. By default, the player's inventory drops into the corpse, including bags and their contents.
+The `dropItemsOnDeath` config controls inventory drops.
 ]]
 
 PLUGIN.hardCorpseMax = 64
@@ -47,7 +43,7 @@ ix.config.Add("corpseSearchTime", 1, "How long it takes to search a corpse.", ni
 	category = "Persistent Corpses"
 })
 
-ix.config.Add("dropItemsOnDeath", false, "Whether or not to drop specific items on death.", nil, {
+ix.config.Add("dropItemsOnDeath", true, "Whether to drop the player's inventory into their corpse on death.", nil, {
 	category = "Persistent Corpses"
 })
 
@@ -96,8 +92,15 @@ if (SERVER) then
 			item:Unequip(client)
 		elseif (item.RemoveOutfit) then
 			item:RemoveOutfit(client)
+		elseif (item.RemoveSmokable) then
+			item:RemoveSmokable()
 		elseif (item.RemovePart) then
 			item:RemovePart(client)
+		elseif (item.functions.EquipUn and item.functions.EquipUn.OnRun) then
+			local previousPlayer = item.player
+			item.player = client
+			item.functions.EquipUn.OnRun(item)
+			item.player = previousPlayer
 		end
 	end
 
@@ -176,7 +179,7 @@ if (SERVER) then
 	end
 
 	function PLUGIN:OnPlayerCorpseCreated(client, entity)
-		if (!ix.config.Get("dropItemsOnDeath", false) or !client:GetCharacter()) then
+		if (!ix.config.Get("dropItemsOnDeath", true) or !client:GetCharacter()) then
 			return
 		end
 
@@ -187,24 +190,43 @@ if (SERVER) then
 		local width, height = charInventory:GetSize()
 		local drops = {}
 		for _, item in pairs(charInventory:GetItems(true)) do
-			if (item.bDropOnDeath) then drops[#drops + 1] = item end
+			drops[#drops + 1] = {item = item, x = item.gridX, y = item.gridY}
 		end
-		height = math.min(63, math.max(height, math.ceil(#drops / width)))
+		-- Reserve the original grid for items that already have a position.
+		table.sort(drops, function(first, second)
+			return first.x > second.x
+		end)
 
-		-- create new inventory
-		local inventory = ix.item.CreateInv(width, height, os.time())
+		local inventoryID = os.time()
+		while (ix.item.inventories[inventoryID]) do
+			inventoryID = inventoryID + 1
+		end
+		local inventory = ix.inventory.Create(width, height, inventoryID)
 		inventory.noSave = true
+		entity.ixInventory = inventory
 
-		if (ix.config.Get("dropItemsOnDeath")) then
-			for _, item in ipairs(drops) do
-				if (item:GetData("equip")) then
-					self:RemoveEquippableItem(client, item)
-				end
-				item:Transfer(inventory:GetID(), nil, nil, client)
+		for _, item in pairs(charInventory:GetItems()) do
+			if (item:GetData("equip")) then
+				self:RemoveEquippableItem(client, item)
 			end
 		end
 
-		entity.ixInventory = inventory
+		for _, drop in ipairs(drops) do
+			local item = drop.item
+			local x, y = drop.x, drop.y
+			if (x == 0 or !inventory:CanPlaceItem(item, item.data, x, y)) then
+				x, y = inventory:FindItemSlot(item, item.data, true)
+				if (!x and height + item.height <= 63) then
+					x, y = 1, height + 1
+					height = height + item.height
+					inventory:SetSize(width, height)
+				end
+			end
+
+			if (x and item.invID == charInventory:GetID()) then
+				item:Transfer(inventoryID, x, y, client)
+			end
+		end
 	end
 
 	function PLUGIN:PlayerUse(client, entity)

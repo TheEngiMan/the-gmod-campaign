@@ -278,7 +278,9 @@ function PANEL:Init()
 
 	self.character = self:Add("ixDossierCharacter")
 	self.character.OnHEVSlotsChanged = function()
-		self:InvalidateLayout()
+		local page = self.pages.inv
+		local view = page and IsValid(page.panel) and page.panel.inventoryView
+		if IsValid(view) then view:InvalidateLayout() end
 	end
 	self.character.OnEquipmentDragStarted = function()
 		if hook.Run("CanPlayerViewInventory") ~= false then
@@ -445,6 +447,7 @@ function PANEL:PopulateTabs()
 			bDefault = true,
 			Create = function(_, container)
 				container.inventoryView = container:Add("ixSchemaInventoryView")
+				container.inventoryView.characterDossier = self.character
 				container.inventoryView:Dock(FILL)
 			end,
 			OnSelected = function(_, container)
@@ -744,14 +747,12 @@ function PANEL:PerformLayout(width, height)
 
 	local x = inset + columnWidth + gap
 	local pageTop = ref(8)
-	local hevSlotHeight = self.character:LayoutHEVSlots(railX - gap)
-	local lowerInset = hevSlotHeight > 0 and hevSlotHeight + gap or 0
 
 	self.pageArea = {
 		x = x,
 		y = pageTop,
 		width = math.max(1, railX - gap - x),
-		height = height - pageTop - inset - lowerInset,
+		height = height - pageTop - inset,
 		gap = gap
 	}
 

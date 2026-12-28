@@ -1,5 +1,5 @@
 PLUGIN.name = "Sandstorm Weapon Support"
-PLUGIN.description = "Registers Sandstorm weapons and ammunition as Helix inventory items."
+PLUGIN.description = "Registers Sandstorm weapons, throwables, binoculars and ammunition as Helix inventory items."
 PLUGIN.author = "Engi Man"
 
 ix.config.Add("sandstormHUDHealth", false, "Show health and armor on Sandstorm's HUD.", nil, {
@@ -16,6 +16,12 @@ local uprightModels = {
 	w_sand_mk23 = true,
 	w_sand_sr2m = true,
 	w_vityaz = true
+}
+
+-- These Fire Support SWEPs have no magazine or attachment state.
+local binocularClasses = {
+	weapon_sfs_binos_ins = true,
+	weapon_sfs_binos_sec = true
 }
 
 local function GetWeaponIconCamera(model)
@@ -130,24 +136,33 @@ function PLUGIN:RegisterWeapons()
 		if (not entry.Spawnable or not class) then continue end
 
 		local swep = weapons.Get(class)
-		if (not swep or not swep.IsSandSwep or not swep.SetMags or swep.AdminOnly) then continue end
+		local isBinoculars = binocularClasses[class] == true
+		if (not swep or swep.AdminOnly or (not isBinoculars and (not swep.IsSandSwep or not swep.SetMags))) then continue end
 
 		local id = "sandstorm_" .. class
-		if (not registeredWeapons[class] and not ix.item.list[id]) then
-			local item = ix.item.Register(id, "base_sandstorm_weapons", false, nil, true)
+		local item = ix.item.list[id]
+		if ((not item and not registeredWeapons[class]) or (item and item.plugin == self.uniqueID)) then
+			item = item or ix.item.Register(id, "base_sandstorm_weapons", false, nil, true)
 			item.plugin = self.uniqueID
 			item.class = class
 			item.name = swep.PrintName or class
 			item.description = isstring(swep.Description) and swep.Description ~= "" and swep.Description or item.name
 			local category = isstring(swep.SubCategory) and swep.SubCategory or "Weapons"
 			item.category = "Sandstorm - " .. category
-			item.weaponCategory = swep.Slot == 0 and "melee" or swep.Slot == 1 and "sidearm"
+			item.isSandstormBinoculars = isBinoculars
+			item.isGrenade = swep.IsSandGrenade == true
+			item.isSandstormDetonator = swep.IsSandDetonator == true
+			-- Each class has its own ammo pool and can use a separate hotbar cell.
+			item.weaponCategory = isBinoculars and "binoculars"
+				or (item.isGrenade or item.isSandstormDetonator) and ("throwable_" .. class)
+				or swep.Slot == 0 and "melee" or swep.Slot == 1 and "sidearm"
 				or swep.StripWhenEmpty and "throwable" or "Primary"
 			if (isstring(swep.WorldModel) and file.Exists(swep.WorldModel, "GAME")) then
 				item.model = swep.WorldModel
 			end
 		end
 
+		if (isBinoculars) then continue end
 		if (not swep.NoAmmo and swep.Primary) then AddAmmo(swep.Primary.Ammo, swep.Primary.ClipSize) end
 		if (swep.Secondary) then AddAmmo(swep.Secondary.Ammo, swep.Secondary.ClipSize) end
 		for _, slot in pairs(swep.AttachmentSlots or {}) do
@@ -203,7 +218,11 @@ if (SERVER) then
 		for _, weapon in ipairs(client:GetWeapons()) do
 			local item = weapon.ixItem
 			if (item and item.isSandstormWeapon and item:GetData("equip")) then
-				item:SaveSandstormState(weapon, true)
+				if (item.isGrenade and weapon:GetGrenadeCount() == 0) then
+					item:Remove()
+				else
+					item:SaveSandstormState(weapon, true)
+				end
 			end
 		end
 	end

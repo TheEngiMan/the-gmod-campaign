@@ -1,4 +1,5 @@
 ITEM.name = "Helmet"
+ITEM.category = "Armor - Helmets"
 ITEM.isHelmet = true
 ITEM.description = "An old war helmet. Still kinda good."
 ITEM.model = Model("models/willardnetworks/clothingitems/head_helmet.mdl")
@@ -14,3 +15,6 @@ ITEM.outfitCategory = {"head"}
 ITEM.bodyGroups = {
 	["headwear"] = 3
 }
+
+ITEM.canColorize = true
+ITEM.proxyColorData = {HeadGearColor = Vector(1, 1, 1)}

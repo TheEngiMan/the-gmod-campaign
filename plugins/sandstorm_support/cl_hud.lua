@@ -43,6 +43,10 @@ function PLUGIN:HUDPaint()
 	local ammo
 	if (launcherActive) then
 		ammo = ("%d / %d"):format(math.max(weapon:Clip2(), 0), weapon:GetGLReserve())
+	elseif (weapon.IsSandGrenade) then
+		ammo = tostring(weapon:GetGrenadeCount())
+	elseif (weapon.IsSandDetonator) then
+		ammo = ("%d deployed"):format(weapon:CountCharges())
 	elseif (weapon.HideExactAmmo) then
 		local count = weapon:GetMagCount()
 		ammo = ("%d spare %s"):format(count, count == 1 and "magazine" or "magazines")

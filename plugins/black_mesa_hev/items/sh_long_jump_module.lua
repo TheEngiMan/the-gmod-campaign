@@ -1,6 +1,6 @@
 ITEM.name = "Long Jump Module"
 ITEM.description = "Long Jump Module for MK4, propels you forward and prevents fall damage, double click space to jump."
-ITEM.category = "Equipment"
+ITEM.category = "Armor - HEV"
 ITEM.model = "models/bm/w_longjump.mdl"
 
 ITEM.functions.Equip = {

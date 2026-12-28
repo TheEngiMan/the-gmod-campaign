@@ -16,7 +16,18 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 -- BASED ON THE bonemerged_clothing PLUGIN. --
 ix.util.IncludeDir(PLUGIN.folder .. "/meta", true)
 
+function PLUGIN:RestoreClothingBodygroups(client, character)
+	local inventory = character:GetInventory()
+	for _, item in pairs(inventory and inventory:GetItems() or {}) do
+		if item.ApplyClothingBodygroups and item:GetData("equip", false) and item:CanWearClothing(client) then
+			item:ApplyClothingBodygroups(client)
+		end
+	end
+end
+
 function PLUGIN:PlayerLoadedCharacter(client, character, lastChar)
+	if not SERVER then return end
+
 	timer.Simple(0, function()
 		if not IsValid(client) then return end
 		if client:GetCharacter() ~= character then return end
@@ -24,8 +35,6 @@ function PLUGIN:PlayerLoadedCharacter(client, character, lastChar)
 		-- A player entity survives character switches, so clear the previous
 		-- character's material state before applying this one's appearance/items.
 		Schema:ResetProxyColors(client)
-		client.MatP_ProxyColorCache = {}
-		self:ApplyCharacterAppearance(client, character)
 
 		local inv = character:GetInventory()
 		if not inv then return end
@@ -44,23 +53,29 @@ function PLUGIN:PlayerLoadedCharacter(client, character, lastChar)
 			return pa > pb
 		end)
 
+		self:ApplyCharacterAppearance(client, character)
 		for _, item in ipairs(equipped) do
-			if item and item.AddOutfitBody then
+			if item:CanWearClothing(client) then
 				item:AddOutfitBody(client)
+			else
+				item:SetData("equip", false)
 			end
 		end
-
+		self:ApplyCharacterBodygroups(client, character)
 	end)
 end
 
 function PLUGIN:PlayerSpawn(client)
+	if not SERVER then return end
+
 	timer.Simple(0, function()
 		if not IsValid(client) then return end
 
 		local character = client:GetCharacter()
 
-		if character then
+		if character and client:GetModel() == character:GetModel() then
 			self:ApplyCharacterAppearance(client, character)
+			self:RestoreClothingBodygroups(client, character)
 		end
 	end)
 end

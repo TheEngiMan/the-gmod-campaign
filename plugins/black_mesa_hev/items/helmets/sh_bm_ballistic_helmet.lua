@@ -1,9 +1,10 @@
 ITEM.name = "Ballistic Mask"
 ITEM.description = "A ballistic face guard worn separately from a helmet."
-ITEM.category = "Helmets"
+ITEM.category = "Armor - Masks"
 ITEM.outfitCategory = "face"
 ITEM.model = "models/jmod/ballistic_mask.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/helmet.mdl"
 ITEM.armorClass = "item_guard_helmet_ballistic"
+ITEM.maskEquipAnimation = true
 ITEM.headResistance = 0.25
 ITEM.helmetStackResistance = 0.3

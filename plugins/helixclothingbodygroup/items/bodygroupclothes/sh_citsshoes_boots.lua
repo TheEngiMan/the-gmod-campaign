@@ -12,3 +12,6 @@ ITEM.outfitCategory = {"feet"}
 ITEM.bodyGroups = {
 	["shoes"] = 4
 }
+
+ITEM.canColorize = true
+ITEM.proxyColorData = {ShoesColor = Vector(1, 1, 1)}

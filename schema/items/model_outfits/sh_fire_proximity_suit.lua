@@ -8,3 +8,4 @@ ITEM.fireResistance = 1
 ITEM.noAfterburn = true
 ITEM.moveSpeedMultiplier = 0.75
 ITEM.outfitVisionTint = Vector(0.085, 0.035, 0)
+ITEM.outfitMaskOverlay = true

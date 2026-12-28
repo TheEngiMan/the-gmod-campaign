@@ -47,8 +47,16 @@ function Schema:GetPlayerVoiceModel(client)
 	return outfit and outfit.appearance and outfit.appearance.model
 end
 
-function Schema:GetEquipmentSwapBlockReason(_, item)
+function Schema:GetEquipmentSwapBlockReason(client, item)
+	if (item.replacementClothingFamily) then
+		local model = item:GetReplacementModel(client:GetCharacter():GetModel())
+		if (not model or not util.IsValidModel(model)) then return "The Conscript model is unavailable." end
+	end
 	if (not item.GetOutfitModel) then return end
+	local character = client:GetCharacter()
+	if (not character or self:GetClothingModelFamily(client, character:GetModel()) == "vortigaunt") then
+		return "This outfit does not fit your character."
+	end
 
 	local model = item:GetOutfitModel()
 	if (not util.IsValidModel(model)) then return "Outfit player model unavailable: " .. model end
@@ -70,6 +78,7 @@ function Schema:EquipModelOutfit(client, item)
 	ApplyOutfitAppearance(client, outfit)
 	client:SetNetVar("outfitSpeedMultiplier", item.moveSpeedMultiplier)
 	client:SetLocalVar("outfitVisionTint", item.outfitVisionTint)
+	client:SetLocalVar("outfitMaskOverlay", item.outfitMaskOverlay)
 	if (item.noAfterburn and client:IsOnFire()) then client:Extinguish() end
 	return true
 end
@@ -81,6 +90,7 @@ function Schema:RemoveModelOutfit(client, item)
 	client.ixModelOutfit = nil
 	client:SetNetVar("outfitSpeedMultiplier", nil)
 	client:SetLocalVar("outfitVisionTint", nil)
+	client:SetLocalVar("outfitMaskOverlay", nil)
 	if (outfit.character == client:GetCharacter() and client:GetModel() == outfit.model) then
 		RestoreOutfitAppearance(client, outfit)
 		if (client:Alive()) then client:SetupHands() end
@@ -99,7 +109,19 @@ function Schema:RestoreModelOutfitLoadout(client)
 
 		for _, item in pairs(inventory:GetItems(true)) do
 			if (item.GetOutfitModel and item:GetData("equip", false)) then
-				if (not self:EquipModelOutfit(client, item)) then item:SetData("equip", false) end
+				if (not self:EquipModelOutfit(client, item)) then
+					item:SetData("equip", false)
+				elseif (item.reservesClothingSlots) then
+					for _, worn in ipairs(self:GetDisplacedEquipment(inventory, item)) do
+						if (not worn.armorClass and not worn.hevClass) then
+							if (worn.RemovePart) then
+								worn:RemovePart(client)
+							elseif (worn.RemoveOutfit) then
+								worn:RemoveOutfit(client)
+							end
+						end
+					end
+				end
 				return
 			end
 		end

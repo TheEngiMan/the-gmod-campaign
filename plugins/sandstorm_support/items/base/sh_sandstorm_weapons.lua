@@ -12,6 +12,17 @@ local function Slot(category)
 	return category
 end
 
+function ITEM:GetStoredThrowables()
+	local state = self:GetData("sandstorm", {})
+	if (state.rounds ~= nil) then return state.rounds end
+
+	-- Older items stored a clip and magazines even for reserve-fed throwables.
+	-- An empty legacy record came from the old equip path, which supplied no throws.
+	local rounds = state.clip or self:GetData("ammo", 0)
+	for _, count in ipairs(state.mags or {}) do rounds = rounds + count end
+	return math.max(rounds, 1)
+end
+
 if (CLIENT) then
 	local spawnMenuIcons = {}
 	local renderedSpawnIcons = {}
@@ -86,7 +97,14 @@ if (CLIENT) then
 		end
 
 		local swep = weapons.Get(self.class)
-		if (not swep or swep.NoAmmo or swep.HideExactAmmo) then return end
+		if (not swep or swep.NoAmmo or swep.HideExactAmmo or self.isSandstormDetonator
+			or self.isSandstormBinoculars) then return end
+		if (self.isGrenade) then
+			local row = tooltip:AddRow("sandstormAmmo")
+			row:SetText(("%d remaining"):format(self:GetStoredThrowables()))
+			row:SizeToContents()
+			return
+		end
 
 		local state = self:GetData("sandstorm", {})
 		local spare = 0
@@ -101,6 +119,12 @@ if (CLIENT) then
 end
 
 function ITEM:SaveSandstormState(weapon, onDeath)
+	if (self.isSandstormDetonator or self.isSandstormBinoculars) then return end
+	if (self.isGrenade) then
+		self:SetData("sandstorm", {rounds = weapon:GetGrenadeCount()})
+		return
+	end
+
 	local state = {
 		attachments = weapon:GetAttData(),
 		skins = weapon:GetAttSkins(),
@@ -168,17 +192,25 @@ function ITEM:RestoreSandstormState(weapon)
 	weapon:SetLastFireModeIndex(weapon:FindFireMode(state.lastFireMode) or firstFiringMode or mode)
 end
 
+function ITEM:IsSupportedSandstormWeapon(swep)
+	return swep and (self.isSandstormBinoculars or (swep.IsSandSwep and swep.SetMags))
+end
+
 function ITEM:Equip(client, noSelect, noSound)
 	if (not IsValid(client) or not client:Alive() or self:GetOwner() ~= client) then return false end
 
 	local character = client:GetCharacter()
 	local swep = weapons.Get(self.class)
-	if (not character or not swep or not swep.IsSandSwep or not swep.SetMags) then
+	if (not character or not self:IsSupportedSandstormWeapon(swep)) then
 		client:Notify("This Sandstorm weapon is unavailable.")
 		return false
 	end
 	if (swep.AdminOnly and not client:IsAdmin()) then return false end
-	if (client:HasWeapon(self.class)) then
+	local weapon = client:GetWeapon(self.class)
+	local hasWeapon = IsValid(weapon)
+	-- The addon gives a remote when a charge is placed. Bind an existing
+	-- untracked remote if the player equips the matching inventory item.
+	if (hasWeapon and (not self.isSandstormDetonator or weapon.ixItem)) then
 		client:Notify("You already have this weapon equipped.")
 		return false
 	end
@@ -192,21 +224,42 @@ function ITEM:Equip(client, noSelect, noSound)
 		end
 	end
 
-	-- Sandstorm's Equip can absorb loose primary ammo before Give returns.
-	-- Restore the loose pools before replacing the SWEP's default magazines.
-	local reserve = {}
-	for _, fire in ipairs({swep.Primary or {}, swep.Secondary or {}}) do
-		local ammoType = isstring(fire.Ammo) and game.GetAmmoID(fire.Ammo) or -1
-		if (ammoType >= 0) then reserve[ammoType] = client:GetAmmoCount(ammoType) end
-	end
-	local weapon = client:Give(self.class, true)
-	for ammoType, amount in pairs(reserve) do
-		if (client:GetAmmoCount(ammoType) ~= amount) then client:SetAmmo(amount, ammoType) end
-	end
-	if (not IsValid(weapon)) then return false end
+	local throwableAmmo
+	if (self.isGrenade) then
+		throwableAmmo = game.GetAmmoID(swep.Primary.Ammo)
+		if (throwableAmmo < 0) then return false end
 
-	self:RestoreSandstormState(weapon)
-	weapon:AbsorbReserveAmmo()
+		local reserve = client:GetAmmoCount(throwableAmmo)
+		local rounds = self:GetStoredThrowables()
+		if (rounds > 0 and client:GiveAmmo(rounds, throwableAmmo, true) ~= rounds) then
+			client:SetAmmo(reserve, throwableAmmo)
+			client:Notify("You cannot carry any more of this throwable.")
+			return false
+		end
+		weapon = client:Give(self.class, true)
+		if (not IsValid(weapon)) then
+			client:SetAmmo(reserve, throwableAmmo)
+			return false
+		end
+	elseif (self.isSandstormDetonator or self.isSandstormBinoculars) then
+		if (not hasWeapon) then weapon = client:Give(self.class, true) end
+		if (not IsValid(weapon)) then return false end
+	else
+		-- Sandstorm can absorb loose primary ammo before Give returns.
+		local reserve = {}
+		for _, fire in ipairs({swep.Primary or {}, swep.Secondary or {}}) do
+			local ammoType = isstring(fire.Ammo) and game.GetAmmoID(fire.Ammo) or -1
+			if (ammoType >= 0) then reserve[ammoType] = client:GetAmmoCount(ammoType) end
+		end
+		weapon = client:Give(self.class, true)
+		for ammoType, amount in pairs(reserve) do
+			if (client:GetAmmoCount(ammoType) ~= amount) then client:SetAmmo(amount, ammoType) end
+		end
+		if (not IsValid(weapon)) then return false end
+
+		self:RestoreSandstormState(weapon)
+		weapon:AbsorbReserveAmmo()
+	end
 	weapon.ixItem = self
 	client.carryWeapons = client.carryWeapons or {}
 	client.carryWeapons[self.weaponCategory] = weapon
@@ -223,9 +276,10 @@ function ITEM:Equip(client, noSelect, noSound)
 		if (not client:Alive()
 			or client:GetCharacter() ~= character or not self:GetData("equip")) then return end
 
-		local spent = (removed.Disposable or removed.StripWhenEmpty)
+		local spent = not throwableAmmo and not self.isSandstormDetonator and not self.isSandstormBinoculars
+			and (removed.Disposable or removed.StripWhenEmpty)
 			and removed:Clip1() <= 0 and removed:GetSpareRounds() <= 0
-		self:DetachSandstormWeapon(client, removed, not spent)
+		spent = self:DetachSandstormWeapon(client, removed, not spent, throwableAmmo) or spent
 		if (spent) then self:Remove() end
 	end)
 
@@ -235,8 +289,16 @@ function ITEM:Equip(client, noSelect, noSound)
 	return true
 end
 
-function ITEM:DetachSandstormWeapon(client, weapon, save)
-	if (save) then self:SaveSandstormState(weapon) end
+function ITEM:DetachSandstormWeapon(client, weapon, save, throwableAmmo)
+	local spent
+	if (throwableAmmo and throwableAmmo >= 0) then
+		local rounds = client:GetAmmoCount(throwableAmmo)
+		if (save) then self:SetData("sandstorm", {rounds = rounds}) end
+		client:SetAmmo(0, throwableAmmo)
+		spent = rounds == 0
+	elseif (save) then
+		self:SaveSandstormState(weapon)
+	end
 	if (weapon) then weapon.ixItem = nil end
 
 	if (client.carryWeapons and client.carryWeapons[self.weaponCategory] == weapon) then
@@ -244,15 +306,19 @@ function ITEM:DetachSandstormWeapon(client, weapon, save)
 	end
 	self:SetData("equip", nil)
 	self:RemovePAC(client)
+	return spent
 end
 
 function ITEM:Unequip(client, playSound, removeItem)
 	if (not IsValid(client)) then return false end
 
 	local weapon = client:GetWeapon(self.class)
+	local spent
 	if (IsValid(weapon) and weapon.ixItem == self) then
-		weapon:InterruptReload()
-		self:DetachSandstormWeapon(client, weapon, true)
+		if (self.isGrenade and weapon:GetGFuseAt() > 0) then weapon:DropLiveGrenade() end
+		if (not self.isSandstormBinoculars) then weapon:InterruptReload() end
+		local throwableAmmo = self.isGrenade and weapon:GetPrimaryAmmoType()
+		spent = self:DetachSandstormWeapon(client, weapon, true, throwableAmmo)
 		client:StripWeapon(self.class)
 	else
 		self:DetachSandstormWeapon(client, nil, false)
@@ -260,7 +326,15 @@ function ITEM:Unequip(client, playSound, removeItem)
 
 	if (playSound) then client:EmitSound(self.useSound, 80) end
 	if (self.OnUnequipWeapon) then self:OnUnequipWeapon(client, weapon) end
-	if (removeItem) then self:Remove() end
+	if (removeItem) then
+		self:Remove()
+	elseif (spent) then
+		-- An inventory drop can still be creating the item's world entity.
+		timer.Simple(0, function()
+			if (ix.item.instances[self.id] == self and self:GetStoredThrowables() == 0
+				and not self:GetData("equip")) then self:Remove() end
+		end)
+	end
 	return true
 end
 
@@ -304,7 +378,7 @@ function ITEM:OnRemoved()
 
 	local weapon = owner:GetWeapon(self.class)
 	if (IsValid(weapon) and weapon.ixItem == self) then
-		self:DetachSandstormWeapon(owner, weapon, false)
+		self:DetachSandstormWeapon(owner, weapon, false, self.isGrenade and weapon:GetPrimaryAmmoType())
 		owner:StripWeapon(self.class)
 	end
 end

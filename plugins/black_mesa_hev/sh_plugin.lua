@@ -497,7 +497,6 @@ local armorItems = {
 }
 
 local armorSlots = {"vest", "headgear", "face"}
-local vestEquipSound = "bmbs/vest_pickup.wav"
 local armorUnequipSound = "bmbs/armorpickup1.wav"
 local superheavyEquipSound = "keeper_ultima.wav"
 local footstepSurfaces = {
@@ -528,7 +527,7 @@ for _, path in pairs(flatlineSounds) do
 end
 
 for _, path in ipairs({
-	"sound/" .. vestEquipSound,
+	"sound/bmbs/vest_pickup.wav",
 	"sound/" .. armorUnequipSound,
 	"sound/bmbs/vest_equip.wav",
 	"sound/bmbs/helmet_equip.wav",
@@ -751,8 +750,6 @@ function PLUGIN:EquipArmor(client, item, restoring)
 	equipment[slot] = armor
 	client.ixBMArmor = equipment
 	local equippingVest = not restoring and slot == "vest"
-	if (equippingVest) then client:EmitSound(vestEquipSound) end
-
 	armor:AttachArmor(client, 0, restoring)
 	armor:SetTransmitWithParent(true)
 	armor:CallOnRemove("ixBlackMesaArmor", function(removed)

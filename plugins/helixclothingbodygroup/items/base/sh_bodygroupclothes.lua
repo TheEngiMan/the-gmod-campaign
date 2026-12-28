@@ -15,9 +15,6 @@ ITEM.invWidth			= 0
 ITEM.invHeight			= 0
 ITEM.isBag				= false
 
-ITEM.toxinProtection	= 0 		-- Full protection
-ITEM.toxinResistance	= 0			-- Partial protection, 0.5 multiplier
-
 ITEM.equipPriority		= 1
 ITEM.outfitCategory		= "torso"	-- Any string value. OR table values. {"torso","arms"} I suggest we standardize this for no conflicts since it can be *anything*.
 
@@ -136,6 +133,42 @@ function ITEM:IsModelReplacing()
 		or self.replacement ~= nil
 		or self.replacements ~= nil
 end
+function ITEM:FitsClothingFamily(family)
+	if self.clothingFamilies then return self.clothingFamilies[family] == true end
+	if self.uniqueID:match("^vort") then return family == "vortigaunt" end
+	if self.uniqueID:match("^mpf") then
+		return family == "metropolice" or (family == "citizen" and self:IsModelReplacing())
+	end
+	return family == "citizen"
+end
+
+function ITEM:GetReplacementModel(model)
+	if isfunction(self.OnGetReplacement) then return self:OnGetReplacement() end
+	if isstring(self.replacement) then return self.replacement end
+	if not istable(self.replacements) then return end
+	if #self.replacements == 2 and isstring(self.replacements[1]) then
+		return (model:gsub(self.replacements[1], self.replacements[2]))
+	end
+	for _, replacement in ipairs(self.replacements) do
+		model = model:gsub(replacement[1], replacement[2])
+	end
+	return model
+end
+
+function ITEM:CanWearClothing(client)
+	local character = client:GetCharacter()
+	if not character then return false end
+	local model = character:GetModel()
+	local family = Schema:GetClothingModelFamily(client, model)
+	if self.replacementClothingFamily then
+		if family == self.replacementClothingFamily then
+			return self:GetData("equip", false) and character:GetData("oldModeloutfit") ~= nil
+		end
+		if family ~= "citizen" or not model:match("/[a-z]+_%d%d%.mdl$") then return false end
+	end
+	return self:FitsClothingFamily(family) and (not self.femaleOnly or model:match("/female_") ~= nil)
+end
+
 function PLUGIN:GetBodygroupInfo(model)
 	return self.lookupBodyGroups[string.lower(model)]
 end
@@ -166,15 +199,13 @@ function ITEM:CheckForOverlappingSlots(current)
     return false
 end
 function ITEM:EmptyOutfitSlots()
-	for k, _ in self.player:GetCharacter():GetInventory():Iter() do
-		if k:GetData("equip", false) and k.outfitCategory and (k.id != self.id) then
-			if self:CheckForOverlappingSlots(k) then
-				if k.RemovePart then -- Pac3 compat. May remove.
-					k:RemovePart(self.player)
-				elseif k.RemoveOutfit then
-					k:RemoveOutfit(self.player)
-				end
-				break
+	local inventory = self.player:GetCharacter():GetInventory()
+	for _, worn in pairs(inventory:GetItems(true)) do
+		if worn:GetData("equip", false) and Schema:DoesEquipmentConflict(self, worn) then
+			if worn.RemovePart then
+				worn:RemovePart(self.player)
+			elseif worn.RemoveOutfit then
+				worn:RemoveOutfit(self.player)
 			end
 		end
 	end
@@ -187,14 +218,43 @@ local function ApplyClothingChange(client, action, item)
 	return Schema:WithModelOutfitAppearance(client, action, item)
 end
 
+function ITEM:GetClothingBodygroups(client)
+	local groups = self:ShouldRestoreBodygroups() and self:GetData("groups") or self.bodyGroups
+	if self.conscriptBodyGroups and Schema:GetClothingModelFamily(client, client:GetModel()) == "conscript" then
+		return self.conscriptBodyGroups
+	end
+	return groups or self.bodyGroups or {}
+end
+
+function ITEM:ApplyClothingBodygroups(client)
+	for name, value in pairs(self:GetClothingBodygroups(client)) do
+		local index = client:FindBodygroupByName(name)
+		if index >= 0 then
+			if value == PLUGIN.specialMarkers.noHair then
+				local info = PLUGIN:GetBodygroupInfo(client:GetModel())
+				value = info and info.noHair or client:GetBodygroupCount(index) - 1
+			end
+			if isnumber(value) and value >= 0 and value < client:GetBodygroupCount(index) then
+				client:SetBodygroup(index, value)
+			end
+		end
+	end
+end
+
 local function AddOutfitBody(self, client)
 	if not client then return end
 	local char = client:GetCharacter()
-	if not char then return end
-	
+	if not char or not self:CanWearClothing(client) then return end
+
+	local newModel = self:GetReplacementModel(client:GetModel())
+	if self.replacementClothingFamily and newModel ~= client:GetModel() then
+		if not newModel or not util.IsValidModel(newModel) then return end
+		PLUGIN:PreserveCharacterBodygroups(client, char)
+		if char:GetData("skin") == nil then char:SetData("skin", client:GetSkin()) end
+	end
+
 	self:SetData("didReplaceModel", self:IsModelReplacing())
 	self:SetData("equip", true)
-	--self:SetData("groups", (self.bodyGroups or {}))
 
 	local groups = char:GetData("groups", {})
 
@@ -209,30 +269,11 @@ local function AddOutfitBody(self, client)
 		end
 	end
 
-	-- Handle model replacement
-	if self:IsModelReplacing() then
-		local newModel
-		if isfunction(self.OnGetReplacement) then
-			newModel = self:OnGetReplacement()
-		elseif istable(self.replacements) then
-			newModel = client:GetModel()
-			if (#self.replacements == 2 and isstring(self.replacements[1])) then
-				newModel = newModel:gsub(self.replacements[1], self.replacements[2])
-			else
-				for _, v in ipairs(self.replacements) do
-					newModel = newModel:gsub(v[1], v[2])
-				end
-			end
-		elseif isstring(self.replacement) then
-			newModel = self.replacement
+	if newModel and newModel ~= client:GetModel() then
+		for _, category in ipairs(self:GetOutfitCategories()) do
+			char:SetData("oldModel" .. category, char:GetData("oldModel" .. category, client:GetModel()))
 		end
-
-		if newModel then
-			for _, cat in ipairs(self:GetOutfitCategories()) do
-				char:SetData("oldModel" .. cat, char:GetData("oldModel" .. cat, client:GetModel()))
-			end
-			char:SetModel(newModel)
-		end
+		char:SetModel(newModel)
 	end
 	-- Handle skin
 	if self.newSkin then
@@ -248,58 +289,13 @@ local function AddOutfitBody(self, client)
 		PLUGIN:ApplyCharacterBodygroups(client, char)
 	end
 
-	-- Apply saved or default bodygroups
-	local model = string.lower(client:GetModel())
-	local info = PLUGIN.lookupBodyGroups[model]
-	local groups = self:GetData("groups", {})
+	self:ApplyClothingBodygroups(client)
+	if self.replacementClothingFamily then
+		PLUGIN:ApplyCharacterAppearance(client, char)
+		PLUGIN:RestoreClothingBodygroups(client, char)
+	end
+	if self.proxyColorData then PLUGIN:RefreshClothingColors(client, self.proxyColorData) end
 
-	if not table.IsEmpty(groups) and self:ShouldRestoreBodygroups() then
-		for k, v in pairs(groups) do
-			local idx = client:FindBodygroupByName(k)
-			if idx ~= -1 then
-				--print("1 SetBody "..idx.." on "..k.." = "..v)
-				client:SetBodygroup(idx, v)
-			else
-				--print("1 SetBody failed on k-".. k .." v-"..v)
-			end
-		end
-	elseif istable(groups) then
-		for k, v in pairs(groups) do
-			local idx = client:FindBodygroupByName(k)
-			if idx ~= -1 then
-				--print("2 SetBody "..idx.." on "..k.." = "..v)
-				client:SetBodygroup(idx, v)
-			else
-				--print("2 SetBody failed on k-".. k .." v-"..v)
-			end
-		end
-	end
-	
-	if info and groups then
-		--print("- Checking model bodygroup overrides for", model)
-		for k, v in pairs(groups) do
-			if v == PLUGIN.specialMarkers.noHair and info.noHair then
-				--print("[OutfitBase] Applying noHair override: '"..model.."' -> "..info.noHair.." ("..k..")")
-				local idx = client:FindBodygroupByName(k)
-				client:SetBodygroup(idx, info.noHair)
-			else
-				--print("[OutfitBase] Skipped "..k..": value="..tostring(v))
-			end
-		end
-	else
-		--print("[OutfitBase] No model info or groups found.")
-	end
-	if self.proxyColorData then 
-		client.MatP_ProxyColorCache = client.MatP_ProxyColorCache or {}
-		for proxyName, vec in pairs(self.proxyColorData) do
-			-- store current color before replacing
-			local oldColor = Schema:GetProxyColorData(client)[proxyName]
-			if oldColor then
-				client.MatP_ProxyColorCache[proxyName] = oldColor
-			end
-			Schema:SetProxyColor(client, proxyName, vec)
-		end
-	end
 	-- Apply saved submaterials
 	local mats = self:GetData("submaterial", {})
 	if not table.IsEmpty(mats) and self:ShouldRestoreSubMaterials() then
@@ -326,12 +322,6 @@ local function AddOutfitBody(self, client)
 	end
 	
 	client:SetupHands()
-	if self.toxinProtection and self.toxinProtection > 0 then
-		client:SetNetVar("toxinProtection", CurTime() + 999999)
-	end
-	if self.toxinResistance and self.toxinResistance > 0 then
-		client:SetNetVar("toxinResistance", CurTime() + 999999)
-	end
 	self:OnEquipped()
 end
 function ITEM:AddOutfitBody(client)
@@ -351,6 +341,15 @@ local function RemoveOutfit(self, client)
 	if not char then return end
 
 	self:SetData("equip", false)
+	if self.replacementClothingFamily then
+		local inventory = char:GetInventory()
+		for _, item in pairs(inventory and inventory:GetItems() or {}) do
+			if item:GetData("equip", false) and item.FitsClothingFamily
+				and item:FitsClothingFamily(self.replacementClothingFamily) and not item:FitsClothingFamily("citizen") then
+				item:RemoveOutfit(client)
+			end
+		end
+	end
 
 	-- Save current submaterials
 	local mats = {}
@@ -364,38 +363,12 @@ local function RemoveOutfit(self, client)
 	end
 	ResetSubMaterials(client)
 
-	if self.proxyColorData then 
-		if client.MatP_ProxyColorCache then
-			for proxyName in pairs(self.proxyColorData) do
-				local cached = client.MatP_ProxyColorCache[proxyName]
-				if cached then
-					Schema:SetProxyColor(client, proxyName, cached)
-					client.MatP_ProxyColorCache[proxyName] = nil
-				else
-					Schema:SetProxyColor(client, proxyName, Vector(1,1,1))
-				end
-			end
-		end 
-	end
-	-- Save current bodygroups
-	local groups = {}
-	for i = 0, (client:GetNumBodyGroups() - 1) do
-		local bg = client:GetBodygroup(i)
-		if bg > 0 then
-			groups[i] = bg
-		end
-	end
+	if self.proxyColorData then PLUGIN:RefreshClothingColors(client, self.proxyColorData) end
 
-	-- Reset only bodygroups that this outfit modified
-	local groupsToReset = self:GetData("groups", {})
-
-	for k, _ in pairs(groupsToReset) do
-		local idx = client:FindBodygroupByName(k)
-		if idx ~= -1 then
-			client:SetBodygroup(idx, 0)
-		end
+	for group in pairs(self:GetClothingBodygroups(client)) do
+		local index = client:FindBodygroupByName(group)
+		if index >= 0 then client:SetBodygroup(index, 0) end
 	end
-
 	-- Restore models and skins for all categories
 	if self:GetData("didReplaceModel", false) then
 		for _, cat in ipairs(self:GetOutfitCategories()) do
@@ -438,6 +411,11 @@ local function RemoveOutfit(self, client)
 		PLUGIN:ApplyCharacterBodygroups(client, char)
 	end
 
+	if self.replacementClothingFamily then
+		PLUGIN:ApplyCharacterAppearance(client, char)
+		PLUGIN:RestoreClothingBodygroups(client, char)
+	end
+
 	-- Remove attribute boosts
 	if istable(self.attribBoosts) then
 		for k, _ in pairs(self.attribBoosts) do
@@ -459,12 +437,6 @@ local function RemoveOutfit(self, client)
 	end
 
 	client:SetupHands()
-	if self.toxinProtection and self.toxinProtection > 0 then
-		client:SetNetVar("toxinProtection", 0)
-	end
-	if self.toxinResistance and self.toxinResistance > 0 then
-		client:SetNetVar("toxinResistance", 0)
-	end
 	self:OnUnequipped()
 end
 
@@ -479,7 +451,14 @@ ITEM.functions.Equip = {
 	OnRun = function(item)
 		local client = item.player
 		local char = client:GetCharacter()
-		
+		if not item:CanWearClothing(client) then return false end
+		if item.replacementClothingFamily then
+			local reason = Schema:GetEquipmentSwapBlockReason(client, item)
+			if reason then
+				client:Notify(reason)
+				return false
+			end
+		end
 		item:EmptyOutfitSlots()
 
 		if item.equipSound then
@@ -494,19 +473,12 @@ ITEM.functions.Equip = {
 			end
 		end
 		item:AddOutfitBody(client)
-		item:SetData("equip", true)
-		if item.attribBoosts then
-			for k, v in pairs(item.attribBoosts) do
-				char:AddBoost(item.uniqueID, k, v)
-			end
-		end
-		item:OnEquipped()
 		return false
 	end,
 	OnCanRun = function(item)
 		local client = item.player
 
-		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") != true and
+		return !IsValid(item.entity) and IsValid(client) and item:GetData("equip") != true and item:CanWearClothing(client) and
 			hook.Run("CanPlayerEquipItem", client, item) != false
 	end
 }
@@ -541,6 +513,86 @@ ITEM.functions.EquipUn = { -- sorry, for name order.
 			hook.Run("CanPlayerUnequipItem", client, item) != false
 	end
 }
+function ITEM:GetClothingColor(proxyName)
+	local default = self.proxyColorData and self.proxyColorData[proxyName]
+	if not default then return end
+	local colors = self:GetData("clothingColors")
+	local custom = istable(colors) and Schema:NormalizeProxyColor(colors[proxyName])
+	return custom or Schema:NormalizeProxyColor(default)
+end
+
+local function CanEditClothingColor(item)
+	if not item.canColorize or not item.proxyColorData or IsValid(item.entity) or not IsValid(item.player) then return false end
+	local character = item.player:GetCharacter()
+	local inventory = character and character:GetInventory()
+	return inventory ~= nil and inventory:GetItemByID(item.id) == item
+end
+
+ITEM.functions.EditColor = {
+	name = "Edit Color",
+	icon = "icon16/color_wheel.png",
+	OnCanRun = CanEditClothingColor,
+	OnRun = function(item, data)
+		local proxyName = istable(data) and data.proxy
+		if not isstring(proxyName) or not Schema.matproxynames[proxyName] or not item.proxyColorData[proxyName] then return false end
+		local color = Schema:NormalizeProxyColor(data.color)
+		if not color then return false end
+
+		local colors = item:GetData("clothingColors")
+		colors = istable(colors) and table.Copy(colors) or {}
+		colors[proxyName] = {r = color.x, g = color.y, b = color.z}
+		item:SetData("clothingColors", colors)
+		local client = item.player
+		if item:GetData("equip", false) then
+			local character = client:GetCharacter()
+			local selected = character:GetData("clothingColorItems", {})
+			selected = istable(selected) and table.Copy(selected) or {}
+			selected[proxyName] = item.id
+			character:SetData("clothingColorItems", selected)
+			PLUGIN:RefreshClothingColors(client, {[proxyName] = true})
+		end
+		return false
+	end,
+	OnClick = function(item)
+		local proxyName = next(item.proxyColorData)
+		local color = item:GetClothingColor(proxyName)
+		if not color then return false end
+
+		if IsValid(ix.gui.clothingColorEditor) then ix.gui.clothingColorEditor:Remove() end
+		local frame = vgui.Create("DFrame")
+		ix.gui.clothingColorEditor = frame
+		frame:SetTitle(item:GetName() .. " Color")
+		frame:SetSize(320, 285)
+		frame:Center()
+		frame:MakePopup()
+
+		local mixer = frame:Add("DColorMixer")
+		mixer:Dock(FILL)
+		mixer:DockMargin(8, 8, 8, 8)
+		mixer:SetAlphaBar(false)
+		mixer:SetWangs(true)
+		mixer:SetColor(Color(color.x * 255, color.y * 255, color.z * 255))
+
+		local apply = frame:Add("DButton")
+		apply:Dock(BOTTOM)
+		apply:DockMargin(8, 0, 8, 8)
+		apply:SetTall(28)
+		apply:SetText("Apply")
+		local inventoryID = item.invID
+		apply.DoClick = function()
+			local selected = mixer:GetColor()
+			net.Start("ixInventoryAction")
+				net.WriteString("EditColor")
+				net.WriteUInt(item.id, 32)
+				net.WriteUInt(inventoryID, 32)
+				net.WriteTable({proxy = proxyName, color = {r = selected.r / 255, g = selected.g / 255, b = selected.b / 255}})
+			net.SendToServer()
+			frame:Close()
+		end
+		return false
+	end
+}
+
 ITEM.functions.View = ITEM.functions.View or {
 	icon = "icon16/briefcase.png",
 	OnClick = function(item)

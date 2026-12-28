@@ -12,3 +12,5 @@ ITEM.outfitCategory = {"feet"}
 ITEM.bodyGroups = {
 	["shoes"] = 5
 }
+
+ITEM.femaleOnly = true

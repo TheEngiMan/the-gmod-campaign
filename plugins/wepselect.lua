@@ -57,7 +57,8 @@ local function GetGroups(client)
 				group[#group + 1] = weapon
 				inventoryOrder[weapon] = index
 				groups.visibleSlots = math.max(groups.visibleSlots, slot)
-				if (grenadeClasses[weapon:GetClass()] or weapon:GetHoldType() == "grenade") then
+				if (grenadeClasses[weapon:GetClass()] or weapon:GetHoldType() == "grenade"
+					or weapon.IsSandGrenade or weapon.IsSandDetonator) then
 					groups.grenades[weapon] = true
 				end
 			end
@@ -95,6 +96,9 @@ local function WeaponName(weapon, width)
 end
 
 local function GrenadeCount(client, weapon)
+	if (weapon.IsSandGrenade) then return weapon:GetGrenadeCount() end
+	if (weapon.IsSandDetonator) then return weapon:CountCharges() end
+
 	local loaded = weapon:Clip1()
 	local ammoType = weapon:GetPrimaryAmmoType()
 	if (ammoType < 0 and loaded < 0) then return end

@@ -1,5 +1,5 @@
 ITEM.base = "base_armor"
-ITEM.category = "Helmets"
+ITEM.category = "Armor - Helmets"
 ITEM.outfitCategory = "headgear"
 
 local function VisorAction(raised)

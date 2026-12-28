@@ -12,3 +12,6 @@ ITEM.outfitCategory = {"torso","arms"}
 ITEM.bodyGroups = {
 	["torso"] = 18
 }
+
+ITEM.canColorize = true
+ITEM.proxyColorData = {TorsoColor = Vector(1, 1, 1)}

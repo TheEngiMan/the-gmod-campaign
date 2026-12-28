@@ -143,7 +143,7 @@ end
 function Schema:OnMedicalTreatmentApplied(weapon, treatment)
 	local target = treatment.target
 	local class = weapon:GetClass()
-	if ((class ~= "weapon_medicalrag" and class ~= "weapon_stimdose") or not target:IsPlayer()) then return end
+	if ((class ~= "weapon_medicalrag" and class ~= "weapon_stimdose" and class ~= "weapon_healthvial" and class ~= "weapon_healthkit") or not target:IsPlayer()) then return end
 
 	local revive = ix.plugin.Get("revive")
 	if (revive) then revive:ClearBleeding(target) end

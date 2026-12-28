@@ -234,10 +234,15 @@ function Schema:RenderScreenspaceEffects()
 
 	DrawColorModify(colorModify)
 
-	if (firstPerson and client:IsCombine()) then
+	local weapon = firstPerson and client:GetActiveWeapon()
+	local removingMask = IsValid(weapon) and weapon:GetClass() == "ix_mask_equip"
+		and weapon:GetNW2Bool("ixMaskUnequipping", false) and weapon:GetNW2Float("ixMaskEquipStart", 0) > 0
+	local maskOverlay = firstPerson and (client:GetLocalVar("outfitMaskOverlay", false)
+		or (not removingMask and self:HasGasMaskOverlay(character)))
+	if (firstPerson and (maskOverlay or client:IsCombine())) then
 		local overlay = metropoliceOverlay
 
-		if (client:Team() == FACTION_OTA) then
+		if (not maskOverlay and client:Team() == FACTION_OTA) then
 			overlay = character:GetClass() == CLASS_EOW and eliteOverlay or soldierOverlay
 		end
 

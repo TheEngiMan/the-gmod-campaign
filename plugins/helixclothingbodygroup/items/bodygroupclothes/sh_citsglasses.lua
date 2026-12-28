@@ -12,3 +12,5 @@ ITEM.outfitCategory = {"eyes"}
 ITEM.bodyGroups = {
 	["glasses"] = 1
 }
+
+ITEM.clothingFamilies = {citizen = true, conscript = true}

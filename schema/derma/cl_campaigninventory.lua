@@ -72,7 +72,7 @@ local function AddTooltipRow(tooltip, id, text, font)
 	return row
 end
 
-local function AddArmorStats(lines, item)
+local function AddEquipmentStats(lines, item)
 	if (item.brokenMarkIII) then
 		lines[#lines + 1] = "Charge ?"
 	elseif (item.hevClass) then
@@ -83,6 +83,16 @@ local function AddArmorStats(lines, item)
 		end
 		lines[#lines + 1] = string.format("Durability  %g / %d",
 			math.Round(item:GetArmorDurability(), 1), item:GetMaxArmorDurability())
+	end
+
+	if (item.biohazardProtection) then
+		local protection = Schema:GetBiohazardProtectionLabel(item.biohazardProtection)
+		lines[#lines + 1] = string.format("%s  %d%%", protection, item.biohazardProtection * 100)
+	end
+	if (item.maxBiohazardDurability) then
+		local durability = Schema:GetBiohazardDurability(item)
+		lines[#lines + 1] = durability > 0 and string.format("Biohazard durability  %g / %d",
+			math.Round(durability, 1), item.maxBiohazardDurability) or "Biohazard protection broken"
 	end
 end
 
@@ -96,10 +106,10 @@ function ix.campaignInventory.PopulateItemTooltip(tooltip, item)
 		surface.DrawRect(4, 0, width - 8, 1)
 	end
 
-	local armorStats = {}
-	AddArmorStats(armorStats, item)
-	for index, text in ipairs(armorStats) do
-		AddTooltipRow(tooltip, "armorStat" .. index, text, "ixCampaignItemText")
+	local equipmentStats = {}
+	AddEquipmentStats(equipmentStats, item)
+	for index, text in ipairs(equipmentStats) do
+		AddTooltipRow(tooltip, "equipmentStat" .. index, text, "ixCampaignItemText")
 	end
 
 	local paint = tooltip.Paint
@@ -144,7 +154,7 @@ local function StatLines(item)
 		end
 	end
 
-	AddArmorStats(lines, item)
+	AddEquipmentStats(lines, item)
 
 	if (item.bDropOnDeath) then
 		lines[#lines + 1] = "Drops on death"
@@ -161,7 +171,8 @@ local function GetItemCornerColor(item)
 	if (not item) then return emptyCorner end
 	if (item.hevClass or item.uniqueID == "long_jump_module") then return hevCorner end
 	if (item.GetOutfitModel or item.outfitCategory == "outfit") then return color_white end
-	if (item.category == "Armor" or item.armorClass or (item.maxArmor or 0) > 0) then
+	if (item.category == "Armor" or (item.category or ""):sub(1, 8) == "Armor - "
+		or item.armorClass or (item.maxArmor or 0) > 0) then
 		return armorCorner
 	end
 	if (item.category == "Medical" or item.weaponCategory == "medical") then return medicalCorner end
@@ -870,18 +881,28 @@ function PANEL:LayoutGrids()
 	local y = 0
 	local storage = self.storagePanel
 	local money = IsValid(storage) and storage.localMoney
+	local dossier = self.characterDossier
 
 	for _, grid in ipairs(grids) do
 		ix.campaignInventory.SizeGrid(grid, cell)
 
 		local x = math.max(0, width - grid:GetWide())
 		grid:SetPos(x, y)
-		y = y + grid:GetTall() + GRID_SPACING
+		local gridBottom = y + grid:GetTall()
+		y = gridBottom + GRID_SPACING
 
-		if (grid == self.grid and IsValid(money)) then
-			money:SetPos(x + GRID_SIDE_INSET, y)
-			money:SetWide(grid:GetWide() - GRID_PADDING)
-			y = y + money:GetTall() + GRID_SPACING
+		if (grid == self.grid) then
+			if (IsValid(dossier)) then
+				local right = x + GRID_SIDE_INSET + grid.gridW * cell
+				local top = gridBottom - grid:GetPadding(4)
+				local height = dossier:LayoutHEVSlots(self.inventoryCanvas, right, top, cell, grid.gridW, GetGutter())
+				if (height > 0) then y = top + height + GRID_SPACING end
+			end
+			if (IsValid(money)) then
+				money:SetPos(x + GRID_SIDE_INSET, y)
+				money:SetWide(grid:GetWide() - GRID_PADDING)
+				y = y + money:GetTall() + GRID_SPACING
+			end
 		end
 	end
 end
@@ -900,21 +921,27 @@ function PANEL:PerformLayout(width, height)
 	local inventoryWidth = math.min(columns * cell + INVENTORY_CHROME, available)
 	local headerHeight = scale(20)
 	local storage = self.storagePanel
+	local storageColumns = IsValid(storage) and IsValid(storage.grid) and storage.grid.gridW
 
-	if (IsValid(storage) and storage.grid.gridW) then
-		local storageColumns = math.max(4, storage.grid.gridW)
+	if (storageColumns) then
+		storageColumns = math.max(4, storageColumns)
 
 		-- inventory and storage grids each carry their own chrome
-		cell = math.Clamp(math.floor((width - gap - INVENTORY_CHROME * 2) / (columns + storageColumns)), 1, pitch)
+		local gridWidth = width - gap - INVENTORY_CHROME * 2
+		cell = math.Clamp(math.floor(gridWidth / (columns + storageColumns)), 1, pitch)
 		inventoryWidth = columns * cell + INVENTORY_CHROME
 
 		local storageWidth = math.max(1, width - inventoryWidth - gap)
 		storage:SetPos(0, 0)
 		storage:SetSize(storageWidth, height)
 		headerHeight = storage:LayoutStorage(storageWidth, height, headerHeight, cell)
-	else
+	end
+
+	local inventoryX = width - inventoryWidth
+
+	if (not storageColumns) then
 		local inspectorTop = scale(25)
-		local inspectorWidth = math.max(1, width - inventoryWidth - gap)
+		local inspectorWidth = math.max(1, inventoryX - gap)
 
 		self.inspectorScroll:SetPos(0, inspectorTop)
 		self.inspectorScroll:SetSize(inspectorWidth, math.max(1, height - inspectorTop))
@@ -924,9 +951,9 @@ function PANEL:PerformLayout(width, height)
 	-- despite the name, this is the cell size currently in use; LayoutGrids never exceeds it
 	self.gridPitch = cell
 
-	self.inventoryHeading:SetPos(width - inventoryWidth, 0)
+	self.inventoryHeading:SetPos(inventoryX, 0)
 	self.inventoryHeading:SetSize(inventoryWidth, headerHeight)
-	self.inventoryScroll:SetPos(width - inventoryWidth, headerHeight)
+	self.inventoryScroll:SetPos(inventoryX, headerHeight)
 	self.inventoryScroll:SetSize(inventoryWidth, math.max(1, height - headerHeight))
 	self:LayoutGrids()
 end

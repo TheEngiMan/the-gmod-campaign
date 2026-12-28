@@ -46,6 +46,14 @@ local function GetFireModeStack(weapon)
 end
 
 local function ExactAmmo(client, weapon, display, suitClass)
+	if (weapon.IsSandGrenade or weapon.IsSandDetonator) then
+		display.PrimaryClip = weapon.IsSandGrenade and weapon:GetGrenadeCount() or weapon:CountCharges()
+		display.PrimaryAmmo = -1
+		display.PrimaryAmmoType = weapon:GetPrimaryAmmoType()
+		display.SecondaryAmmoType, display.SecondaryAmmo = -1, -1
+		return display
+	end
+
 	local hasLauncher = weapon.GetGLDef and weapon:GetGLDef()
 	local launcherAmmoType = hasLauncher and weapon.GetGLAmmoType and weapon:GetGLAmmoType() or -1
 	local launcherActive = hasLauncher and weapon.GetGLMode and weapon:GetGLMode()
