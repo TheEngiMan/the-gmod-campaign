@@ -25,16 +25,34 @@ function PLUGIN:RestoreClothingBodygroups(client, character)
 	end
 end
 
+function PLUGIN:CharacterRestored(character)
+	if not SERVER then return end
+
+	local originalModel = character:GetData("oldModeloutfit")
+	local client = character:GetPlayer()
+	if not isstring(originalModel) or not IsValid(client)
+		or Schema:GetClothingModelFamily(client, character:GetModel()) ~= "conscript"
+		or Schema:GetClothingModelFamily(client, originalModel) ~= "citizen" then return end
+
+	character:SetModel(originalModel)
+	local originalGroups = character:GetData("oldGroupsoutfit")
+	if istable(originalGroups) then character:SetData("groups", originalGroups, true) end
+	character:SetData("oldModeloutfit", nil, true)
+	character:SetData("oldGroupsoutfit", nil, true)
+end
+
+function PLUGIN:PrePlayerLoadedCharacter(client, character)
+	if not SERVER then return end
+	client:SetNetVar("clothingReplacementModel", nil)
+	client:SetNetVar("bodygroupHelmet", nil)
+end
+
 function PLUGIN:PlayerLoadedCharacter(client, character, lastChar)
 	if not SERVER then return end
 
 	timer.Simple(0, function()
 		if not IsValid(client) then return end
 		if client:GetCharacter() ~= character then return end
-
-		-- A player entity survives character switches, so clear the previous
-		-- character's material state before applying this one's appearance/items.
-		Schema:ResetProxyColors(client)
 
 		local inv = character:GetInventory()
 		if not inv then return end
@@ -62,6 +80,7 @@ function PLUGIN:PlayerLoadedCharacter(client, character, lastChar)
 			end
 		end
 		self:ApplyCharacterBodygroups(client, character)
+		self:RefreshClothingColors(client, Schema.matproxynames)
 	end)
 end
 
@@ -73,10 +92,20 @@ function PLUGIN:PlayerSpawn(client)
 
 		local character = client:GetCharacter()
 
-		if character and client:GetModel() == character:GetModel() then
-			self:ApplyCharacterAppearance(client, character)
-			self:RestoreClothingBodygroups(client, character)
+		if not character or (client:GetModel() ~= character:GetModel()
+			and client:GetModel() ~= client:GetNetVar("clothingReplacementModel")) then return end
+
+		local inventory = character:GetInventory()
+		for _, item in pairs(inventory and inventory:GetItems() or {}) do
+			if item.replacementClothingFamily and item:GetData("equip", false) and item:CanWearClothing(client)
+				and item:ApplyClothingReplacement(client) then
+				client:SetupHands()
+				break
+			end
 		end
+		self:ApplyCharacterAppearance(client, character)
+		self:RestoreClothingBodygroups(client, character)
+		self:RefreshClothingColors(client, Schema.matproxynames)
 	end)
 end
 

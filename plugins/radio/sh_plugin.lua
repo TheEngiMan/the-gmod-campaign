@@ -190,6 +190,17 @@ ix.util.Include("sv_plugin.lua")
 ix.util.Include("sh_channels.lua")
 ix.util.Include("sh_commands.lua")
 
+function PLUGIN:InitializedPlugins()
+	local handheld = ix.item.list.handheld_radio
+	local pouch = ix.item.list.conscript_radio
+	if not handheld or not pouch then return end
+
+	pouch.UpdateChannel = handheld.UpdateChannel
+	for _, action in ipairs({"zone", "channel", "qt"}) do
+		pouch.functions[action] = handheld.functions[action]
+	end
+end
+
 do
 	local types = {
 		[ix.radio.types.talk] = "",

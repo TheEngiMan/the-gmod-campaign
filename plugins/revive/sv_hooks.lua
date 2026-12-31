@@ -290,7 +290,7 @@ function PLUGIN:BeginDowned(client, state)
 
 	if (client:InVehicle()) then client:ExitVehicle() end
 	client:Extinguish()
-	hook.Run("PrePlayerDowned", client, state)
+	hook.SafeRun("PrePlayerDowned", client, state)
 	client.ixReviveWeaponState = nil
 	self:CreateDownedBody(client, state)
 	client:SetHealth(0)

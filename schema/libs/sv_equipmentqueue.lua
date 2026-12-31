@@ -1,10 +1,17 @@
 local equipmentDelay = 0.5
 local outfitDelay = 4
-local equipmentActions = {Equip = true, AEquip = true, EquipUn = false, BUnequip = false, LowerVisor = true}
+local equipmentActions = {Equip = true, AEquip = true, EquipUn = false, BUnequip = false, LowerVisor = true, RaiseVisor = false}
+local visorActionLabels = {LowerVisor = "Lowering visor", RaiseVisor = "Raising visor"}
+local helmetEquipSound = file.Exists("sound/bmbs/helmet_equip.wav", "GAME")
+	and "bmbs/helmet_equip.wav" or "npc/combine_soldier/zipline_clothing1.wav"
 
-function Schema:SetEquipmentProgress(client, item, equip, start, finish)
-	local label = (equip and "Equipping " or "Unequipping ") .. item:GetName()
-	local progress = {text = label, start = start, finish = finish, slowMovement = equip and finish > start + equipmentDelay}
+function Schema:SetEquipmentProgress(client, item, equip, start, finish, label)
+	local progress = {
+		text = label or (equip and "Equipping " or "Unequipping ") .. item:GetName(),
+		start = start,
+		finish = finish,
+		slowMovement = equip and finish > start + equipmentDelay
+	}
 	client:SetLocalVar("equipmentProgress", progress)
 	return progress
 end
@@ -15,27 +22,30 @@ function Schema:ClearEquipmentProgress(client, progress)
 	end
 end
 
-local function StartMaskAnimation(client, item, removing)
+local function StartHeadgearAnimation(client, item, removing)
 	local model = item:GetModel()
 	if (not model or not file.Exists(model, "GAME") or not file.Exists("models/bmbs/c_hands.mdl", "GAME")) then return end
 
+	local helmet = item.helmetEquipAnimation
+	local prefix = helmet and "ixHelmet" or "ixMask"
 	local previous = client:GetActiveWeapon()
-	local weapon = client:Give("ix_mask_equip", true)
+	local weapon = client:Give(helmet and "ix_helmet_equip" or "ix_mask_equip", true)
 	if (not IsValid(weapon)) then return end
 
 	weapon.ixEquipOwner = client
 	weapon.ixEquipCharacter = client:GetCharacter()
 	weapon.ixEquipItem = item
 	weapon.BMBSPreviousWeapon = previous
-	weapon:SetNW2String("ixMaskEquipModel", model)
-	weapon:SetNW2Bool("ixMaskUnequipping", removing)
+	-- NW2 values can be lost or mixed up across scripted weapon instances.
+	weapon:SetNWString(prefix .. "EquipModel", model)
+	weapon:SetNWBool(prefix .. "Unequipping", removing)
 	client:SelectWeapon(weapon:GetClass())
 
 	local holsterUntil = IsValid(previous) and previous.GetHolsterTo and previous:GetHolsterTo() == weapon
 		and previous.GetHolsterAt and previous:GetHolsterAt()
 	local switchTimeout = math.max(0.75, (holsterUntil or CurTime()) - CurTime() + 0.75)
 	timer.Simple(switchTimeout, function()
-		if (IsValid(weapon) and weapon:GetNW2Float("ixMaskEquipStart", 0) <= 0) then weapon:Remove() end
+		if (IsValid(weapon) and weapon:GetNWFloat(prefix .. "EquipStart", 0) <= 0) then weapon:Remove() end
 	end)
 
 	return weapon
@@ -54,15 +64,17 @@ end
 local function SyncEquipmentQueue(client, queue)
 	local pending
 	if (#queue > 0) then
-		pending = {}
-		for index, request in ipairs(queue) do
-			local data = istable(request.data) and request.data
-			pending[index] = {
-				id = request.item.id,
-				equip = request.equip,
-				row = data and isnumber(data.equipmentRowSlot) and data.equipmentRowSlot or nil,
-				hevSlot = data and isnumber(data.hevSlot) and data.hevSlot or nil
-			}
+		for _, request in ipairs(queue) do
+			if (not visorActionLabels[request.action]) then
+				pending = pending or {}
+				local data = istable(request.data) and request.data
+				pending[#pending + 1] = {
+					id = request.item.id,
+					equip = request.equip,
+					row = data and isnumber(data.equipmentRowSlot) and data.equipmentRowSlot or nil,
+					hevSlot = data and isnumber(data.hevSlot) and data.hevSlot or nil
+				}
+			end
 		end
 	else
 		client.ixEquipmentQueue = nil
@@ -179,14 +191,34 @@ function Schema:CanReturnEquipmentAfterSwap(client, item, inventory)
 	return data.x and inventory.id == incoming.invID and inventory:CanItemFit(data.x, data.y, item.width, item.height, incoming)
 end
 
+function Schema:IsUnequippingToDrop(client, item)
+	local queue = client.ixEquipmentQueue
+	local request = queue and queue.running
+	return request and request.item == item and request.dropAfterUnequip
+end
+
 function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, data)
+	local dropAfterUnequip = action == "drop" and item:GetData("equip", false)
+	local dropData
+	if (dropAfterUnequip) then
+		if (item.invID ~= inventory.id or inventory:GetOwner() ~= client) then return true end
+		action = item.functions.EquipUn and "EquipUn" or item.functions.BUnequip and "BUnequip"
+		if (not action) then
+			client:Notify("Unequip this item before dropping it.")
+			return true
+		end
+		dropData, data = data, nil
+	end
+
 	local equip = equipmentActions[action]
 	if (equip == nil or IsValid(item.entity)) then return end
-	if (not client:Alive()) then return true end
+	if (not client:Alive() or client.ixCampaignDowned or IsValid(client.ixRagdoll)
+		or client.ixReviveWeaponState) then return true end
 
 	local queue = client.ixEquipmentQueue
 	local running = queue and queue.running
 	if (running and running.item == item and running.action == action) then
+		local hasHeadgearAnimation = item.maskEquipAnimation or item.helmetEquipAnimation
 		local main = queue.character:GetInventory()
 		if (equip and (item.outfitCategory or item.isWeapon) and main) then
 			local displaced = self:GetDisplacedEquipment(main, item, action)
@@ -221,7 +253,7 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 				running.deferred = true
 				return true
 			end
-		elseif (not equip and not item.maskEquipAnimation and not running.removalStarted) then
+		elseif (not equip and not visorActionLabels[action] and not hasHeadgearAnimation and not running.removalStarted) then
 			local weapon = hook.Run("StartEquipmentRemovalAnimation", client, item)
 			if (IsValid(weapon)) then
 				running.removalStarted = true
@@ -229,11 +261,14 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 				return true
 			end
 		end
-		if (item.maskEquipAnimation and not running.maskAnimationStarted) then
-			local weapon = StartMaskAnimation(client, item, not equip)
+		if (hasHeadgearAnimation and not visorActionLabels[action] and not running.headgearAnimationStarted) then
+			local weapon = StartHeadgearAnimation(client, item, not equip)
+			if (equip and item.helmetEquipAnimation) then
+				client:EmitSound(helmetEquipSound, 60, 100, 1, CHAN_ITEM)
+			end
 			if (IsValid(weapon)) then
-				running.maskAnimationStarted = true
-				running.maskAnimationWeapon = weapon
+				running.headgearAnimationStarted = true
+				running.headgearAnimationWeapon = weapon
 				running.deferred = true
 				return true
 			end
@@ -253,10 +288,25 @@ function Schema:QueueInventoryEquipmentAction(client, action, item, inventory, d
 		client.ixEquipmentQueue = queue
 	end
 	for _, request in ipairs(queue) do
-		if (request.item == item and request.action == action) then return true end
+		if (request.item == item and request.action == action) then
+			if (dropAfterUnequip) then
+				request.dropAfterUnequip = true
+				request.dropData = dropData
+			end
+			return true
+		end
 	end
-	local request = {item = item, action = action, equip = equip, inventory = inventory, invID = item.invID, data = data}
-	if (not equip and hook.Run("CanInterruptEquipmentAnimation", client, item)) then
+	local request = {
+		item = item,
+		action = action,
+		equip = equip,
+		inventory = inventory,
+		invID = item.invID,
+		data = data,
+		dropAfterUnequip = dropAfterUnequip,
+		dropData = dropData
+	}
+	if (not equip and not visorActionLabels[action] and hook.Run("CanInterruptEquipmentAnimation", client, item)) then
 		table.insert(queue, 1, request)
 	else
 		queue[#queue + 1] = request
@@ -279,7 +329,7 @@ function Schema:PlayerPostThink(client)
 		local replacement = request.replacement
 		if (not IsCurrent(request) or (replacement and not IsCurrent(replacement))) then
 			self:ClearEquipmentProgress(client, request.progress)
-			if (IsValid(request.maskAnimationWeapon)) then request.maskAnimationWeapon:Remove() end
+			if (IsValid(request.headgearAnimationWeapon)) then request.headgearAnimationWeapon:Remove() end
 			table.remove(queue, index)
 			changed = true
 		end
@@ -289,8 +339,8 @@ function Schema:PlayerPostThink(client)
 	if (not request) then return end
 
 	local now = CurTime()
-	local busy = IsValid(request.maskAnimationWeapon) or hook.Run("IsEquipmentAnimationPlaying", client)
-	local interrupt = busy and not request.equip and not request.removalStarted
+	local busy = IsValid(request.headgearAnimationWeapon) or hook.Run("IsEquipmentAnimationPlaying", client)
+	local interrupt = busy and not request.equip and not visorActionLabels[request.action] and not request.removalStarted
 		and hook.Run("CanInterruptEquipmentAnimation", client, request.item)
 	if (busy and not interrupt) then
 		queue.resumeAt = now + engine.TickInterval()
@@ -308,9 +358,8 @@ function Schema:PlayerPostThink(client)
 		if (request.equip and request.item.GetOutfitModel and delay == outfitDelay) then
 			client:EmitSound("foley/inventory/choreo_foley_jacket3.wav", 60)
 		end
-		if (request.action ~= "LowerVisor") then
-			request.progress = self:SetEquipmentProgress(client, request.item, request.equip, now, request.readyAt)
-		end
+		request.progress = self:SetEquipmentProgress(client, request.item, request.equip, now, request.readyAt,
+			visorActionLabels[request.action])
 	end
 	if (now < request.readyAt) then return end
 
@@ -320,10 +369,16 @@ function Schema:PlayerPostThink(client)
 		ix.item.PerformInventoryAction(client, request.action, request.item.id, request.inventory.id, request.data)
 		queue.running = nil
 	end
+	if (client.ixEquipmentQueue ~= queue) then return end
 	if (request.deferred) then
 		request.deferred = nil
 		SyncEquipmentQueue(client, queue)
 		return
+	end
+
+	if (request.dropAfterUnequip and not request.item:GetData("equip", false) and IsCurrent(request)) then
+		ix.item.PerformInventoryAction(client, "drop", request.item.id, request.inventory.id, request.dropData)
+		if (client.ixEquipmentQueue ~= queue) then return end
 	end
 
 	table.remove(queue, 1)

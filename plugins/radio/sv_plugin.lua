@@ -46,7 +46,7 @@ function ix.radio:SayOnRadio(speaker, text, radioType)
 	end
 
 	local channel = self:FindByID(data.channel)
-	if (!channel) then
+	if (!channel or (not data.stationary and not self:CharacterHasChannel(speaker:GetCharacter(), data.channel))) then
 		speaker:NotifyLocalized("radioInvalidChannel")
 		return
 	end

@@ -2,11 +2,6 @@ ITEM.base = "base_weapons"
 ITEM.name = "Medical dose"
 ITEM.category = "Medical"
 
-if (CLIENT) then return end
-
--- These weapons do not store ammunition in the inventory item.
-ITEM.OnSave = false
-
 local function IsDoseSpent(item)
 	return item.healthKitSpent or item:GetData("medicalDoseSpent")
 end
@@ -16,6 +11,16 @@ local function IsEquippedDose(item)
 end
 
 ITEM.IsEquippedMedicalDose = IsEquippedDose
+
+if (CLIENT) then return end
+
+-- These weapons do not store ammunition in the inventory item.
+ITEM.OnSave = false
+
+local function AssignDose(weapon, item)
+	weapon.ixItem = item
+	weapon:SetNWInt("ixMedicalDoseItemID", item.id)
+end
 
 local function FindEquippedDose(character, item)
 	local inventory = character and character:GetInventory()
@@ -84,7 +89,7 @@ function ITEM:Equip(client, noSelect, noSound)
 		self:SetData("equip", true)
 	end
 	if (not weapon.ixSpentMedicalDose and not IsEquippedDose(weapon.ixItem)) then
-		weapon.ixItem = self
+		AssignDose(weapon, self)
 	end
 
 	client.carryWeapons = client.carryWeapons or {}
@@ -100,7 +105,7 @@ local function ReleaseDose(client, item)
 
 	local nextDose = FindEquippedDose(client:GetCharacter(), item)
 	if (nextDose and not weapon.ixSpentMedicalDose and not weapon.MedicalTreatment) then
-		weapon.ixItem = nextDose
+		AssignDose(weapon, nextDose)
 		return
 	end
 

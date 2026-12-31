@@ -6,5 +6,6 @@ ITEM.model = "models/jmod/ballistic_mask.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/helmet.mdl"
 ITEM.armorClass = "item_guard_helmet_ballistic"
 ITEM.maskEquipAnimation = true
+ITEM.faceOverlay = "mats_jack_gmod_sprites/hard_vignette.png"
 ITEM.headResistance = 0.25
 ITEM.helmetStackResistance = 0.3

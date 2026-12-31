@@ -317,8 +317,10 @@ function Schema:PlayerNoClip(client)
 end
 
 function Schema:EntityTakeDamage(entity, dmgInfo)
-	if (entity:IsPlayer() and (self:ApplyBiohazardProtection(entity, dmgInfo)
-		or self:ApplyOutfitFireResistance(entity, dmgInfo))) then return true end
+	if (entity:IsPlayer()) then
+		self:ApplyBiohazardProtection(entity, dmgInfo)
+		if (self:ApplyOutfitFireResistance(entity, dmgInfo)) then return true end
+	end
 
 	if (IsValid(entity.ixPlayer) and entity.ixPlayer:IsScanner()) then
 		entity.ixPlayer:SetHealth( math.max(entity:Health(), 0) )

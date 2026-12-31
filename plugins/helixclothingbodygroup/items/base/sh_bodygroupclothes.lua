@@ -36,6 +36,24 @@ ITEM.attribBoosts	= {}		-- optional attribute boosts. of the form {["attribute_i
 ITEM.equipSound		= {"npc/combine_soldier/zipline_clothing1.wav", "npc/combine_soldier/zipline_clothing2.wav"}
 ITEM.unequipSound	= {"npc/combine_soldier/zipline_clip1.wav", "npc/combine_soldier/zipline_clip2.wav"}
 
+function ITEM:GetMaxArmorDurability()
+	if (self.bodygroupHeadResistance) then return math.Round(self.bodygroupHeadResistance * 2000) end
+	return self.maxBallisticHealth
+end
+
+function ITEM:GetArmorDurability()
+	local maximum = self:GetMaxArmorDurability()
+	if (not maximum) then return end
+	if (self.maxBallisticHealth) then return math.Clamp(Schema:GetGasMaskBallisticHealth(self), 0, maximum) end
+	return math.Clamp(self:GetData("durability", maximum), 0, maximum)
+end
+
+if (CLIENT) then
+	function ITEM:PaintOver(item, w, h)
+		Schema:PaintArmorDurability(item, w, h)
+	end
+end
+
 --[[ 
 	Code divers, developers, and those who may drudge. This code is NOT for you to dive into. 
 	There is _so_ much fucking stuff in here I have to include from multiple bases.
@@ -158,7 +176,7 @@ end
 function ITEM:CanWearClothing(client)
 	local character = client:GetCharacter()
 	if not character then return false end
-	local model = character:GetModel()
+	local model = client:GetNetVar("clothingReplacementModel") or character:GetModel()
 	local family = Schema:GetClothingModelFamily(client, model)
 	if CLIENT then
 		-- Helix's custom model setter replicates the player model, not the character variable.
@@ -167,9 +185,8 @@ function ITEM:CanWearClothing(client)
 		if visibleFamily then model, family = visibleModel, visibleFamily end
 	end
 	if self.replacementClothingFamily then
-		if family == self.replacementClothingFamily then
-			return self:GetData("equip", false) and character:GetData("oldModeloutfit") ~= nil
-		end
+		if self:GetData("equip", false) then model = character:GetModel() end
+		family = Schema:GetClothingModelFamily(client, model)
 		if family ~= "citizen" or not model:match("/[a-z]+_%d%d%.mdl$") then return false end
 	end
 	return self:FitsClothingFamily(family) and (not self.femaleOnly or model:match("/female_") ~= nil)
@@ -247,29 +264,45 @@ function ITEM:ApplyClothingBodygroups(client)
 	end
 end
 
+function ITEM:ApplyClothingReplacement(client)
+	local character = client:GetCharacter()
+	local model = self:GetReplacementModel(character:GetModel())
+	if not model or not util.IsValidModel(model) then return false end
+
+	if client:GetModel() ~= model then
+		if client:GetModel() == character:GetModel() then
+			PLUGIN:PreserveCharacterBodygroups(client, character)
+		end
+		client:SetModel(model)
+		client:ResetBodygroups()
+	end
+	client:SetNetVar("clothingReplacementModel", model)
+	return true
+end
+
 local function AddOutfitBody(self, client)
 	if not client then return end
 	local char = client:GetCharacter()
 	if not char or not self:CanWearClothing(client) then return end
 
-	local newModel = self:GetReplacementModel(client:GetModel())
-	if self.replacementClothingFamily and newModel ~= client:GetModel() then
-		if not newModel or not util.IsValidModel(newModel) then return end
-		PLUGIN:PreserveCharacterBodygroups(client, char)
-		if char:GetData("skin") == nil then char:SetData("skin", client:GetSkin()) end
+	local newModel
+	if self.replacementClothingFamily then
+		if not self:ApplyClothingReplacement(client) then return end
+	else
+		newModel = self:GetReplacementModel(client:GetModel())
 	end
 
 	self:SetData("didReplaceModel", self:IsModelReplacing())
 	self:SetData("equip", true)
+	if self.bodygroupHeadResistance then client:SetNetVar("bodygroupHelmet", self.id) end
 
 	local groups = char:GetData("groups", {})
 
-	-- Save existing bodygroups once for each slot category
-	for _, cat in ipairs(self:GetOutfitCategories()) do
-		if not table.IsEmpty(groups) then
-			char:SetData("oldGroups" .. cat, groups)
-			char:SetData("groups", {})
-			if self:IsModelReplacing() then
+	if not self.replacementClothingFamily and self:IsModelReplacing() then
+		for _, cat in ipairs(self:GetOutfitCategories()) do
+			if not table.IsEmpty(groups) then
+				char:SetData("oldGroups" .. cat, groups)
+				char:SetData("groups", {})
 				client:ResetBodygroups()
 			end
 		end
@@ -328,7 +361,7 @@ local function AddOutfitBody(self, client)
 	end
 	
 	client:SetupHands()
-	self:OnEquipped()
+	self:OnEquipped(client)
 end
 function ITEM:AddOutfitBody(client)
 	return ApplyClothingChange(client, AddOutfitBody, self)
@@ -347,6 +380,7 @@ local function RemoveOutfit(self, client)
 	if not char then return end
 
 	self:SetData("equip", false)
+	if client:GetNetVar("bodygroupHelmet") == self.id then client:SetNetVar("bodygroupHelmet", nil) end
 	if self.replacementClothingFamily then
 		local inventory = char:GetInventory()
 		for _, item in pairs(inventory and inventory:GetItems() or {}) do
@@ -376,7 +410,15 @@ local function RemoveOutfit(self, client)
 		if index >= 0 then client:SetBodygroup(index, 0) end
 	end
 	-- Restore models and skins for all categories
-	if self:GetData("didReplaceModel", false) then
+	if self.replacementClothingFamily then
+		client:SetNetVar("clothingReplacementModel", nil)
+		client:SetModel(char:GetModel())
+		client:ResetBodygroups()
+		for index, value in pairs(char:GetData("groups", {})) do
+			local group = tonumber(index)
+			if group then client:SetBodygroup(group, value) end
+		end
+	elseif self:GetData("didReplaceModel", false) then
 		for _, cat in ipairs(self:GetOutfitCategories()) do
 			local oldModel = char:GetData("oldModel" .. cat)
 			if oldModel then
@@ -420,6 +462,7 @@ local function RemoveOutfit(self, client)
 	if self.replacementClothingFamily then
 		PLUGIN:ApplyCharacterAppearance(client, char)
 		PLUGIN:RestoreClothingBodygroups(client, char)
+		PLUGIN:RefreshClothingColors(client, Schema.matproxynames)
 	end
 
 	-- Remove attribute boosts
@@ -443,7 +486,7 @@ local function RemoveOutfit(self, client)
 	end
 
 	client:SetupHands()
-	self:OnUnequipped()
+	self:OnUnequipped(client)
 end
 
 function ITEM:RemoveOutfit(client)
@@ -537,6 +580,7 @@ end
 ITEM.functions.EditColor = {
 	name = "Edit Color",
 	icon = "icon16/color_wheel.png",
+	contextOnly = true,
 	OnCanRun = CanEditClothingColor,
 	OnRun = function(item, data)
 		local proxyName = istable(data) and data.proxy
@@ -565,12 +609,14 @@ ITEM.functions.EditColor = {
 		if not color then return false end
 
 		if IsValid(ix.gui.clothingColorEditor) then ix.gui.clothingColorEditor:Remove() end
-		local frame = vgui.Create("DFrame")
+		local frame = vgui.Create("DFrame", IsValid(ix.gui.menu) and ix.gui.menu or nil)
 		ix.gui.clothingColorEditor = frame
-		frame:SetTitle(item:GetName() .. " Color")
-		frame:SetSize(320, 285)
+		frame:SetTitle("Select Color")
+		frame:SetSize(math.min(320, ScrW() - 32), math.min(285, ScrH() - 32))
 		frame:Center()
 		frame:MakePopup()
+		frame:SetDrawOnTop(true)
+		frame:MoveToFront()
 
 		local mixer = frame:Add("DColorMixer")
 		mixer:Dock(FILL)

@@ -66,8 +66,8 @@ local openEyeFlexes = {
 
 local function GetEffects(client, character)
 	local effects = {}
-	local protection = Schema:GetBiohazardProtectionLabel(Schema:GetBiohazardProtection(client, character))
-	if (protection) then effects[#effects + 1] = {protection, Schema.biohazardStatusIcon, 160} end
+	local protection, icon = Schema:GetBiohazardProtectionLabel(Schema:GetBiohazardProtection(client, character))
+	if (protection) then effects[#effects + 1] = {protection, icon, 160} end
 
 	if (client:GetLocalVar("CigaretteEffect", 0) > 0) then
 		effects[#effects + 1] = {"Nicotine", "buffs/energized.png"}
@@ -567,9 +567,12 @@ end
 
 function PANEL:ReceiveEquipmentDrop(source, dropped, hoveredSlot)
 	local item
-	if (IsValid(source) and not source.campaignEquipmentSource and source.GetItemTable
-		and (not source.inventoryToggleDrag or source:GetDraggedStackSize() == 1)) then
+	if (IsValid(source) and not source.campaignEquipmentSource and source.GetItemTable) then
 		item = source:GetItemTable()
+		if (item and source.inventoryToggleDrag and source:GetDraggedStackSize() > 1
+			and not (item.isSandstormWeapon and item.isGrenade)) then
+			item = nil
+		end
 	end
 
 	local target = self:GetEquipmentDropTarget(item, hoveredSlot)

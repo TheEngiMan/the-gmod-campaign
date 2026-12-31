@@ -1,6 +1,11 @@
 ITEM.name = "Helmet Medical"
 ITEM.category = "Armor - Helmets"
 ITEM.isHelmet = true
+ITEM.bodygroupHeadResistance = 0.35
+ITEM.medicalCarrySpeedMultiplier = 1.3
+ITEM.helmetEquipAnimation = true
+ITEM.equipSound = false
+ITEM.unequipSound = false
 ITEM.description = "An old war helmet with a bright red medical logo on it. Better prep an IFAK!"
 ITEM.model = Model("models/willardnetworks/clothingitems/head_helmet_med.mdl")
 ITEM.width = 1

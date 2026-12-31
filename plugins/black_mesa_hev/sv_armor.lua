@@ -11,6 +11,7 @@ local vestResistance = {
 local bulletTypes = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SNIPER)
 local meleeTypes = bit.bor(DMG_CLUB, DMG_SLASH)
 local plateBypassTypes = bit.bor(DMG_FALL, DMG_DROWN, DMG_POISON, DMG_RADIATION)
+local gasMaskResistance = 0.25
 
 local function GetDirectHitGroup(client, damage, bullet)
 	local position = damage:GetDamagePosition()
@@ -71,12 +72,16 @@ local function DamageArmor(plugin, client, item, amount)
 	item:SetData("durability", remaining)
 	if (remaining > 0) then return end
 
-	plugin:RemoveArmor(client, item)
+	if (item.bodygroupHeadResistance) then
+		item:RemoveOutfit(client)
+	else
+		plugin:RemoveArmor(client, item)
+	end
 	item:Remove()
 	client:Notify(item:GetName() .. " broke.")
 end
 
-local function ApplyArmorResistance(plugin, client, damage, hitGroup, bullet)
+local function ApplyArmorResistance(plugin, client, damage, hitGroup, bullet, bodygroupHelmet, gasMask, visorProtects)
 	local raw = damage:GetDamage()
 	if (raw <= 0) then return end
 
@@ -85,21 +90,26 @@ local function ApplyArmorResistance(plugin, client, damage, hitGroup, bullet)
 		local mask, maskEntity = GetActiveArmor(client, "face")
 		local helmetResistance = 0
 		if (helmet) then
-			if (bullet or not helmet.bulletOnly) then helmetResistance = helmet.headResistance end
-			if (not bullet and helmet.visorMeleeResistance and not helmet:GetData("visorRaised", true)) then
-				helmetResistance = helmet.visorMeleeResistance
-			end
+			if (bullet or (not helmet.bulletOnly and not visorProtects)) then helmetResistance = helmet.headResistance end
+		elseif (bodygroupHelmet) then
+			helmet = bodygroupHelmet
+			helmetResistance = helmet.bodygroupHeadResistance
 		end
-		local maskResistance = mask and (helmetResistance > 0 and mask.helmetStackResistance or mask.headResistance) or 0
+		local maskResistance = mask and (helmetResistance > 0 and mask.helmetStackResistance or mask.headResistance)
+			or (gasMask and gasMaskResistance or 0)
 		local impactArmor = (maskResistance > 0 and maskEntity) or (helmetResistance > 0 and helmetEntity)
-		if (not impactArmor) then return end
+		if (helmetResistance <= 0 and maskResistance <= 0) then return end
 
 		local scale = (1 - helmetResistance) * (1 - maskResistance)
 		damage:ScaleDamage(scale)
-		PlayArmorImpact(impactArmor, damage)
+		if (impactArmor) then PlayArmorImpact(impactArmor, damage) end
 
-		if (helmetResistance > 0) then DamageArmor(plugin, client, helmet, raw) end
-		if (maskResistance > 0) then DamageArmor(plugin, client, mask, raw) end
+		if (helmet and helmetResistance > 0) then DamageArmor(plugin, client, helmet, raw) end
+		if (mask and maskResistance > 0) then
+			DamageArmor(plugin, client, mask, raw)
+		elseif (gasMask) then
+			Schema:DamageGasMask(client, gasMask, raw)
+		end
 		return scale
 	end
 
@@ -115,13 +125,37 @@ local function ApplyArmorResistance(plugin, client, damage, hitGroup, bullet)
 	return scale, raw
 end
 
+local function ApplyVisorResistance(plugin, client, damage, helmet, helmetEntity)
+	local absorbed = damage:GetDamage() * helmet.visorMeleeResistance
+	if (absorbed <= 0) then return end
+	damage:ScaleDamage(1 - helmet.visorMeleeResistance)
+	PlayArmorImpact(helmetEntity, damage)
+
+	-- Let the visor spend armor on the damage it intercepts. Material takes the remainder.
+	local engineCharge = client:Armor()
+	local engineSpent = math.min(engineCharge, math.ceil(absorbed))
+	if (engineSpent > 0) then client:SetArmor(engineCharge - engineSpent) end
+	local remaining = math.max(0, absorbed - engineSpent)
+	local vest = GetActiveArmor(client, "vest")
+	if (remaining > 0 and vest) then
+		local charge = vest:GetArmorCharge()
+		local spent = math.min(charge, remaining)
+		if (spent > 0) then vest:SetData("charge", charge - spent) end
+		remaining = remaining - spent
+	end
+	if (remaining > 0) then DamageArmor(plugin, client, helmet, remaining) end
+end
+
 local function CanArmorTakeDamage(client)
-	return client.ixBMArmor and client:Alive() and not client:HasGodMode() and not client.ixCampaignDowned
+	return client:Alive() and not client:HasGodMode() and not client.ixCampaignDowned
 		and (client.ixReviveProtectedUntil or 0) <= CurTime()
 end
 
 function PLUGIN:ScalePlayerDamage(client, hitGroup, damage)
 	if (not CanArmorTakeDamage(client) or not damage:IsDamageType(bulletTypes)) then return end
+	local bodygroupHelmet = Schema:GetBodygroupHelmet(client)
+	local gasMask = Schema:GetWornBallisticGasMask(client)
+	if (not client.ixBMArmor and not bodygroupHelmet and not gasMask and not client.ixBMArmorTrace) then return end
 
 	-- Resolve each bullet trace before the base gamemode scales hitgroups or combines pellets.
 	local now, attacker, inflictor = CurTime(), damage:GetAttacker(), damage:GetInflictor()
@@ -132,7 +166,7 @@ function PLUGIN:ScalePlayerDamage(client, hitGroup, damage)
 	end
 	trace.position = damage:GetDamagePosition()
 	local raw = math.max(0, damage:GetDamage())
-	local scale, coveredDamage = ApplyArmorResistance(self, client, damage, hitGroup, true)
+	local scale, coveredDamage = ApplyArmorResistance(self, client, damage, hitGroup, true, bodygroupHelmet, gasMask)
 	trace.rawDamage = trace.rawDamage + raw
 	trace.remainingDamage = trace.remainingDamage + raw * (scale or 1)
 	trace.vestDamage = trace.vestDamage + (coveredDamage or 0)
@@ -151,7 +185,19 @@ function PLUGIN:BlackMesaApplyArmorResistance(client, damage)
 			return trace.remainingDamage / trace.rawDamage, trace.vestDamage
 		end
 	elseif (bullet or damage:IsDamageType(meleeTypes)) then
-		return ApplyArmorResistance(self, client, damage, GetDirectHitGroup(client, damage, bullet), bullet)
+		local bodygroupHelmet = Schema:GetBodygroupHelmet(client)
+		local gasMask = bullet and Schema:GetWornBallisticGasMask(client)
+		if (not client.ixBMArmor and not bodygroupHelmet and not gasMask) then return end
+		local helmet, helmetEntity = GetActiveArmor(client, "headgear")
+		local visorProtects = not bullet and helmet and helmet.visorMeleeResistance
+			and Schema:HelmetReservesFaceSlot(helmet) and not helmetEntity:IsWornArmorHidden()
+		local scale, coveredDamage = ApplyArmorResistance(self, client, damage,
+			GetDirectHitGroup(client, damage, bullet), bullet, bodygroupHelmet, gasMask, visorProtects)
+		if (visorProtects) then
+			ApplyVisorResistance(self, client, damage, helmet, helmetEntity)
+			scale = (scale or 1) * (1 - helmet.visorMeleeResistance)
+		end
+		return scale, coveredDamage
 	end
 end
 

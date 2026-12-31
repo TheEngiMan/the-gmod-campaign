@@ -6,6 +6,35 @@ local vestExtraSlots = {outfit = true}
 local noExtraSlots = {}
 local accessorySlots = {"bag", "satchel", "patch", "ifak", "radio"}
 
+if (CLIENT) then
+	function Schema:PaintArmorDurability(item, w, h)
+		local maximum = item:GetMaxArmorDurability()
+		if (not maximum and not item.gasMaskFilter) then return end
+
+		local size = math.min(w, h)
+		local margin = math.max(2, math.Round(size * 0.06))
+		local width = math.max(2, math.Round(size * 0.045))
+		local height = h - margin * 2
+		if (height <= 0) then return end
+
+		if (maximum) then
+			local fill = math.Round(height * item:GetArmorDurability() / maximum)
+			surface.SetDrawColor(35, 31, 28, 230)
+			surface.DrawRect(margin, margin, width, height)
+			surface.SetDrawColor(180, 164, 130, 255)
+			surface.DrawRect(margin, margin + height - fill, width, fill)
+		end
+		if (item.gasMaskFilter) then
+			local x = maximum and margin + width + 2 or margin
+			local fill = math.Round(height * self:GetGasMaskFilterCharge(item) / self:GetGasMaskMaxFilterCharge(item))
+			surface.SetDrawColor(20, 28, 21, 230)
+			surface.DrawRect(x, margin, width, height)
+			surface.SetDrawColor(44, 99, 55, 255)
+			surface.DrawRect(x, margin + height - fill, width, fill)
+		end
+	end
+end
+
 local function GetWornArmorClass(client)
 	local vest = client:GetNW2Entity("BMBS_GUARD_VEST")
 	if (IsValid(vest) and vest:GetNWInt("BMBS_ArmorStage", 0) > 0) then
@@ -15,6 +44,30 @@ end
 
 function Schema:IsWearingSuperheavyArmor(client)
 	return GetWornArmorClass(client) == "item_guard_vest_superheavy"
+end
+
+function Schema:GetBodygroupHelmet(client)
+	local item = ix.item.instances[client:GetNetVar("bodygroupHelmet")]
+	if item and item.bodygroupHeadResistance and item:GetData("equip", false) and item:CanWearClothing(client) then
+		return item
+	end
+end
+
+function Schema:GetMedicalCarrySpeedMultiplier(client)
+	local helmet = self:GetBodygroupHelmet(client)
+	if not helmet or not helmet.medicalCarrySpeedMultiplier then return 1 end
+
+	local weapon = client:GetActiveWeapon()
+	if not IsValid(weapon) then return 1 end
+
+	local dose = ix.item.instances[weapon:GetNWInt("ixMedicalDoseItemID", 0)]
+	if dose and dose:IsEquippedMedicalDose() then
+		return helmet.medicalCarrySpeedMultiplier
+	end
+	if weapon.IsHoldingObject and client:GetLocalVar("holdingMedicalItem", false) then
+		return helmet.medicalCarrySpeedMultiplier
+	end
+	return 1
 end
 
 function Schema:GetStaminaCostMultiplier(client)
@@ -160,7 +213,9 @@ end
 function Schema:DoesEquipmentConflict(incoming, worn, action)
 	if (not worn or incoming == worn) then return false end
 	if (incoming.isWeapon and worn.isWeapon and incoming.category ~= "Medical" and worn.category ~= "Medical") then
-		if (incoming.class and incoming.class == worn.class) then return true end
+		if (incoming.class and incoming.class == worn.class) then
+			return not (incoming.isSandstormWeapon and incoming.isGrenade and worn.isSandstormWeapon and worn.isGrenade)
+		end
 		local incomingSlot = self:GetEquipmentSlot(incoming)
 		local wornSlot = self:GetEquipmentSlot(worn)
 		if (incomingSlot == "equipmentRow" and wornSlot == "equipmentRow") then
@@ -237,6 +292,8 @@ if (SERVER) then
 			Place(inventory, item, 0, item.id)
 		elseif (item.gridX == 0) then
 			item.data.hevSlot = nil
+			item.data.hotbarSlot = nil
+			item.data.equipmentRowSlot = nil
 			local drop = item.actionData
 			local x, y
 			if (istable(drop) and drop.inventory == inventory.id and inventory:CanPlaceItem(item, item.data, drop.x, drop.y)) then
@@ -245,8 +302,6 @@ if (SERVER) then
 				x, y = inventory:FindItemSlot(item, item.data, true)
 			end
 			if (x) then
-				item.data.hotbarSlot = nil
-				item.data.equipmentRowSlot = nil
 				Place(inventory, item, x, y)
 				waiting[item.id] = nil
 			else
@@ -276,7 +331,7 @@ if (SERVER) then
 end
 
 function Schema:CanPlayerUnequipItem(client, item)
-	if (item.gridX ~= 0) then return end
+	if (item.gridX ~= 0 or (SERVER and self:IsUnequippingToDrop(client, item))) then return end
 	local inventory = ix.item.inventories[item.invID]
 	local data = table.Copy(item.data or {})
 	data.equip = nil

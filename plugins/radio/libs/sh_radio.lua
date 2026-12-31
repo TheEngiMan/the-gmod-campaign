@@ -74,7 +74,7 @@ function ix.radio:GetAllChannelsFromChar(character)
 	local inventory = character:GetInventory()
 	local items = inventory:GetItems()
 	for _, item in pairs(items) do
-		if (item.isRadio) then
+		if (item.isRadio or item.wornRadioChannel) then
 			if (item.GetChannels) then
 				for _, v in ipairs(item:GetChannels()) do
 					channels[#channels + 1] = v
@@ -123,7 +123,7 @@ function ix.radio:CharacterHasChannel(character, channelID)
 	local inventory = character:GetInventory()
 	local items = inventory:GetItems()
 	for _, item in pairs(items) do
-		if (item.isRadio) then
+		if (item.isRadio or item.wornRadioChannel) then
 			if (item.GetChannels) then
 				for _, v in ipairs(item:GetChannels()) do
 					if (v == channelID) then

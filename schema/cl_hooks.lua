@@ -53,6 +53,7 @@ local bloodVignetteMaxAlpha = 255
 local bleedingMinIntensity = 0.35
 
 function Schema:HUDPaintBackground()
+	self:DrawEquipmentOverlay()
 	local client = LocalPlayer()
 	local downed = IsValid(client) and client:GetLocalVar("downedUntil", 0) > 0
 	if (not downed and self:IsCameraViewActive()) then return true end
@@ -199,11 +200,51 @@ local soldierOverlay = ix.util.GetMaterial("effects/soldier_overlay")
 local eliteOverlay = ix.util.GetMaterial("effects/elite_overlay")
 local scannerFirstPerson = false
 
+local function GetFirstPersonCharacter(client)
+	local character = IsValid(client) and client:GetCharacter()
+	if (character and client:Alive() and client:GetViewEntity() == client
+		and not ix.option.Get("thirdpersonEnabled", false) and not Schema:IsCameraViewActive()) then return character end
+end
+
+local function GetEquipmentOverlay(client, character)
+	local outfitOverlay = client:GetLocalVar("outfitMaskOverlay", false)
+	if (outfitOverlay) then return outfitOverlay end
+	local weapon = client:GetActiveWeapon()
+	local removingMask = IsValid(weapon) and weapon:GetClass() == "ix_mask_equip"
+		and weapon:GetNWBool("ixMaskUnequipping", false) and weapon:GetNWFloat("ixMaskEquipStart", 0) > 0
+	local inventory = character:GetInventory()
+	for _, item in pairs(inventory and inventory.slots[0] or {}) do
+		if (item:GetData("equip", false)) then
+			if (item.visorOverlay) then
+				local helmet = client:GetNW2Entity("BMBS_GUARD_HELMET")
+				if (IsValid(helmet) and helmet:GetClass() == item.armorClass
+					and helmet:GetNWInt("BMBS_ArmorStage", 0) > 0 and not helmet:IsWornArmorHidden()
+					and not helmet:GetNW2Bool("BMBS_VisorRaised", true)) then return item.visorOverlay end
+			end
+			if (not removingMask) then
+				if (item.faceOverlay) then return item.faceOverlay end
+				if (item.gasMaskFilter) then return "mats_jack_gmod_sprites/vignette.png" end
+			end
+		end
+	end
+end
+
+function Schema:DrawEquipmentOverlay()
+	local client = LocalPlayer()
+	local character = GetFirstPersonCharacter(client)
+	local path = character and GetEquipmentOverlay(client, character)
+	if (not isstring(path)) then return end
+	local overlay = ix.util.GetMaterial(path)
+	if (overlay:IsError()) then return end
+
+	surface.SetMaterial(overlay)
+	surface.SetDrawColor(255, 255, 255, 255)
+	surface.DrawTexturedRect(0, 0, ScrW(), ScrH())
+end
+
 function Schema:RenderScreenspaceEffects()
 	local client = LocalPlayer()
-	local character = IsValid(client) and client:GetCharacter()
-	local firstPerson = character and client:Alive() and client:GetViewEntity() == client
-		and not ix.option.Get("thirdpersonEnabled", false) and not self:IsCameraViewActive()
+	local character = GetFirstPersonCharacter(client)
 	-- DrawColorModify leaves omitted material parameters at their previous values.
 	local colorModify = {
 		["$pp_colour_addr"] = 0,
@@ -223,7 +264,7 @@ function Schema:RenderScreenspaceEffects()
 	if (scannerFirstPerson) then
 		COLOR_BLACK_WHITE["$pp_colour_brightness"] = 0.05 + math.sin(RealTime() * 10) * 0.01
 		colorModify = COLOR_BLACK_WHITE
-	elseif (firstPerson) then
+	elseif (character) then
 		local tint = client:GetLocalVar("outfitVisionTint")
 		if (tint) then
 			colorModify["$pp_colour_addr"] = tint.x
@@ -234,12 +275,8 @@ function Schema:RenderScreenspaceEffects()
 
 	DrawColorModify(colorModify)
 
-	local weapon = firstPerson and client:GetActiveWeapon()
-	local removingMask = IsValid(weapon) and weapon:GetClass() == "ix_mask_equip"
-		and weapon:GetNW2Bool("ixMaskUnequipping", false) and weapon:GetNW2Float("ixMaskEquipStart", 0) > 0
-	local maskOverlay = firstPerson and (client:GetLocalVar("outfitMaskOverlay", false)
-		or (not removingMask and self:HasGasMaskOverlay(character)))
-	if (firstPerson and (maskOverlay or client:IsCombine())) then
+	local maskOverlay = character and GetEquipmentOverlay(client, character)
+	if (character and not isstring(maskOverlay) and (maskOverlay or client:IsCombine())) then
 		local overlay = metropoliceOverlay
 
 		if (not maskOverlay and client:Team() == FACTION_OTA) then

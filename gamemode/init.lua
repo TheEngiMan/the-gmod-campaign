@@ -3,14 +3,13 @@ AddCSLuaFile("cl_init.lua")
 DeriveGamemode("helix")
 
 function GM:HandlePlayerArmorReduction(client, damage)
-	if (not client.ixBMArmor) then
-		return self.BaseClass.HandlePlayerArmorReduction(self, client, damage)
-	end
-
 	local resistanceScale, coveredDamage = hook.Run("BlackMesaApplyArmorResistance", client, damage)
 	local incoming = damage:GetDamage()
-	self.BaseClass.HandlePlayerArmorReduction(self, client, damage)
-	hook.Run("BlackMesaApplyVestPlates", client, damage, incoming, resistanceScale, coveredDamage)
+	local result = self.BaseClass.HandlePlayerArmorReduction(self, client, damage)
+	if (client.ixBMArmor or resistanceScale) then
+		hook.Run("BlackMesaApplyVestPlates", client, damage, incoming, resistanceScale, coveredDamage)
+	end
+	return result
 end
 
 function GM:PlayerHurt(client, attacker, health, damage)

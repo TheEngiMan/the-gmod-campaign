@@ -38,21 +38,7 @@ end
 
 if (CLIENT) then
 	function ITEM:PaintOver(item, w, h)
-		local maximum = item:GetMaxArmorDurability()
-		if (maximum) then
-			local size = math.min(w, h)
-			local margin = math.max(2, math.Round(size * 0.06))
-			local width = math.max(2, math.Round(size * 0.045))
-			local height = h - margin * 2
-
-			if (height > 0) then
-				local fill = math.Round(height * item:GetArmorDurability() / maximum)
-				surface.SetDrawColor(35, 31, 28, 230)
-				surface.DrawRect(margin, margin, width, height)
-				surface.SetDrawColor(180, 164, 130, 255)
-				surface.DrawRect(margin, margin + height - fill, width, fill)
-			end
-		end
+		Schema:PaintArmorDurability(item, w, h)
 	end
 end
 

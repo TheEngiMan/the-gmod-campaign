@@ -36,28 +36,30 @@ end
 if (SERVER) then
 	function SWEP:Think()
 		local owner = self:GetOwner()
-		if (not IsValid(owner) or owner:GetCharacter() ~= self.ixEquipCharacter) then self:Remove() return end
+		if (not IsValid(owner) or not owner:Alive() or owner.ixCampaignDowned
+			or owner:GetCharacter() ~= self.ixEquipCharacter) then self:Remove() return end
 		if (owner:GetActiveWeapon() ~= self) then return end
 
 		local item = self.ixEquipItem
 		if (not item) then self:Remove() return end
 
-		local removing = self:GetNW2Bool("ixMaskUnequipping", false)
+		local removing = self:GetNWBool("ixMaskUnequipping", false)
 		local duration = (removing and unequipLastFrame or equipLastFrame) / 30
 		local now = CurTime()
-		local start = self:GetNW2Float("ixMaskEquipStart", 0)
+		local start = self:GetNWFloat("ixMaskEquipStart", 0)
 		if (start > 0) then
 			local elapsed = now - start
 			if (elapsed >= duration) then
 				self:Remove()
-			elseif (not removing and item.maxBiohazardDurability and not self.ixPlayedSeal and elapsed >= sealDelay) then
+			elseif (not removing and item.gasMaskFilter
+				and not self.ixPlayedSeal and elapsed >= sealDelay) then
 				self.ixPlayedSeal = true
 				owner:EmitSound("bmbs/masks/on.wav", 60)
 			end
 			return
 		end
 
-		self:SetNW2Float("ixMaskEquipStart", now)
+		self:SetNWFloat("ixMaskEquipStart", now)
 		self.ixEquipProgress = Schema:SetEquipmentProgress(owner, item, not removing, now, now + duration)
 		owner:EmitSound(removing and "bmbs/masks/off.wav" or "bmbs/masks/draw.wav", 60)
 	end
@@ -73,7 +75,8 @@ if (SERVER) then
 		if (self.BMBSInterrupted) then return end
 
 		timer.Simple(0, function()
-			if (not IsValid(owner) or not owner:Alive() or owner:GetCharacter() ~= character) then return end
+			if (not IsValid(owner) or not owner:Alive() or owner.ixCampaignDowned or owner.ixReviveWeaponState
+				or owner:GetCharacter() ~= character) then return end
 			local active = owner:GetActiveWeapon()
 			if (IsValid(active) and active.IsSuit) then return end
 			if (IsValid(previous) and previous:GetOwner() == owner) then
@@ -113,8 +116,8 @@ local function PoseMatrix(track, first, nextFrame, fraction)
 end
 
 function SWEP:PreDrawViewModel(viewModel, _, owner, flags)
-	local start = self:GetNW2Float("ixMaskEquipStart", 0)
-	local removing = self:GetNW2Bool("ixMaskUnequipping", false)
+	local start = self:GetNWFloat("ixMaskEquipStart", 0)
+	local removing = self:GetNWBool("ixMaskUnequipping", false)
 	local frames = removing and Schema.maskUnequipFrames or Schema.maskEquipFrames
 	if (start <= 0 or not frames) then return true end
 
@@ -135,7 +138,7 @@ function SWEP:PreDrawViewModel(viewModel, _, owner, flags)
 		end
 	end
 
-	local path = self:GetNW2String("ixMaskEquipModel", "")
+	local path = self:GetNWString("ixMaskEquipModel", "")
 	if (not IsValid(self.ixMaskModel) and path ~= "" and file.Exists(path, "GAME")) then
 		self.ixMaskModel = ClientsideModel(path, RENDERGROUP_VIEWMODEL)
 		if (IsValid(self.ixMaskModel)) then self.ixMaskModel:SetNoDraw(true) end

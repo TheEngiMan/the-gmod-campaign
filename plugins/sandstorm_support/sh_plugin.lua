@@ -152,7 +152,7 @@ function PLUGIN:RegisterWeapons()
 			item.isSandstormBinoculars = isBinoculars
 			item.isGrenade = swep.IsSandGrenade == true
 			item.isSandstormDetonator = swep.IsSandDetonator == true
-			-- Each class has its own ammo pool and can use a separate hotbar cell.
+			-- Each throwable class has its own ammo pool.
 			item.weaponCategory = isBinoculars and "binoculars"
 				or (item.isGrenade or item.isSandstormDetonator) and ("throwable_" .. class)
 				or swep.Slot == 0 and "melee" or swep.Slot == 1 and "sidearm"
@@ -217,12 +217,8 @@ if (SERVER) then
 
 		for _, weapon in ipairs(client:GetWeapons()) do
 			local item = weapon.ixItem
-			if (item and item.isSandstormWeapon and item:GetData("equip")) then
-				if (item.isGrenade and weapon:GetGrenadeCount() == 0) then
-					item:Remove()
-				else
-					item:SaveSandstormState(weapon, true)
-				end
+			if (item and item.isSandstormWeapon and not item.isGrenade and item:GetData("equip")) then
+				item:SaveSandstormState(weapon, true)
 			end
 		end
 	end

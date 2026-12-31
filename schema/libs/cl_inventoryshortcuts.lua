@@ -115,7 +115,7 @@ end
 
 local function RunItemShortcut(item, code)
 	if (code ~= MOUSE_LEFT or not RunDefaultItemAction(item)) then
-		ix.item.OpenInventoryItemMenu(item, vgui.GetHoveredPanel(), item.invID)
+		ix.item.OpenInventoryItemMenu(item, vgui.GetHoveredPanel(), item.invID, code == MOUSE_MIDDLE)
 	end
 	return true
 end

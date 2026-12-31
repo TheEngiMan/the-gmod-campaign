@@ -98,7 +98,7 @@ end
 function Schema:Move(client, moveData)
 	if (client:GetMoveType() ~= MOVETYPE_WALK or not client:Alive() or not client:GetCharacter()) then return end
 
-	local multiplier = client:GetNetVar("outfitSpeedMultiplier", 1)
+	local multiplier = client:GetNetVar("outfitSpeedMultiplier", 1) * self:GetMedicalCarrySpeedMultiplier(client)
 	local progress = client:GetLocalVar("equipmentProgress")
 	if (progress and progress.slowMovement and CurTime() < progress.finish) then multiplier = multiplier * 0.25 end
 	if (client:IsCriticallyInjured()) then multiplier = multiplier * 0.7 end

@@ -610,33 +610,28 @@ end
 
 function PLUGIN:PrePlayerDowned(client)
 	local active = client:GetActiveWeapon()
-	local previous = IsValid(active) and active.IsSuit and active.BMBSPreviousWeapon
-	local interrupted = false
+	if (IsValid(active) and active.IsSuit) then client:SetActiveWeapon(NULL) end
+	local interruptedArmor = {}
 
 	for _, weapon in ipairs(client:GetWeapons()) do
 		if (weapon.IsSuit) then
 			local armor = weapon.MyVest
 			if (IsValid(armor) and armor.ixBMArmorItem and armor:GetOwner() == client) then
-				-- Keep equipment that already committed, including a helmet whose removal is interrupted.
 				armor.BMBSHelmetRemoval = nil
-				armor:SetWornArmorHidden(false)
-				armor:RevealArmor()
+				interruptedArmor[armor] = true
 			end
 
 			weapon.BMBSInterrupted = true
 			weapon:Remove()
-			interrupted = true
 		end
 	end
 
-	if (not interrupted) then return end
-	-- Helix snapshots the active weapon immediately after this hook.
-	if (IsValid(previous) and not previous.IsSuit and previous:GetOwner() == client) then
-		client:SetActiveWeapon(previous)
-	elseif (not IsValid(client:GetActiveWeapon())) then
-		local fallback = client:GetWeapon("ix_hands")
-		if (not IsValid(fallback)) then fallback = client:GetWeapons()[1] end
-		if (IsValid(fallback)) then client:SetActiveWeapon(fallback) end
+	-- Helix snapshots weapons next. Keep committed armor and let the revive flow deploy hands.
+	for armor in pairs(interruptedArmor) do
+		if (IsValid(armor)) then
+			armor:SetWornArmorHidden(false)
+			armor:RevealArmor()
+		end
 	end
 end
 

@@ -28,6 +28,14 @@ local consumableStats = {
 	{"restoreHunger", "Hunger"},
 	{"restoreThirst", "Thirst"}
 }
+local equipmentProtectionStats = {
+	{"torsoResistance", "Torso protection"},
+	{"armResistance", "Arm protection"},
+	{"legResistance", "Leg protection"},
+	{"visorMeleeResistance", "Full-body melee protection (visor down)"},
+	{"helmetStackResistance", "Head protection (with helmet)"},
+	{"fireResistance", "Fire protection"}
+}
 
 -- Layout constants (unscaled pixels). A grid is drawn with GRID_SIDE_INSET of padding on each side,
 -- and its scroll panel reserves SCROLL_ALLOWANCE extra for the scrollbar.
@@ -42,6 +50,7 @@ local SLOT_TEXTURE_SIZE = 128
 local INDICATOR_UV_START = 96 / SLOT_TEXTURE_SIZE -- The lower-right 32 pixels contain the triangle.
 local INDICATOR_SIZE_FRACTION = 40 / SLOT_TEXTURE_SIZE
 local SLOT_ART_INSET_FRACTION = 2 / SLOT_TEXTURE_SIZE
+local STATS_FONT = "ixCampaignItemText"
 
 local function GetGutter()
 	return ix.campaignMenu.ReferenceSize(2)
@@ -77,22 +86,48 @@ local function AddEquipmentStats(lines, item)
 		lines[#lines + 1] = "Charge ?"
 	elseif (item.hevClass) then
 		lines[#lines + 1] = string.format("Charge  %d", item:GetArmorCharge())
-	elseif (item.armorClass) then
-		if (item.maxArmor) then
-			lines[#lines + 1] = string.format("Armor  %g / %d", math.Round(item:GetArmorCharge(), 1), item.maxArmor)
-		end
-		lines[#lines + 1] = string.format("Durability  %g / %d",
-			math.Round(item:GetArmorDurability(), 1), item:GetMaxArmorDurability())
+	elseif (item.armorClass and item.maxArmor) then
+		lines[#lines + 1] = string.format("Armor  %g / %d", math.Round(item:GetArmorCharge(), 1), item.maxArmor)
 	end
 
-	if (item.biohazardProtection) then
-		local protection = Schema:GetBiohazardProtectionLabel(item.biohazardProtection)
-		lines[#lines + 1] = string.format("%s  %d%%", protection, item.biohazardProtection * 100)
+	local maximum = item.GetMaxArmorDurability and item:GetMaxArmorDurability()
+	if (maximum) then
+		lines[#lines + 1] = string.format("Durability  %g / %d",
+			math.Round(item:GetArmorDurability(), 1), maximum)
 	end
-	if (item.maxBiohazardDurability) then
-		local durability = Schema:GetBiohazardDurability(item)
-		lines[#lines + 1] = durability > 0 and string.format("Biohazard durability  %g / %d",
-			math.Round(durability, 1), item.maxBiohazardDurability) or "Biohazard protection broken"
+
+	local headResistance = item.headResistance or item.bodygroupHeadResistance
+	if (headResistance) then
+		local label = item.bulletOnly and "Ballistic head protection" or "Head protection"
+		lines[#lines + 1] = string.format("%s  %g%%", label, math.Round(headResistance * 100, 1))
+	end
+	for _, stat in ipairs(equipmentProtectionStats) do
+		local resistance = item[stat[1]]
+		if (resistance and resistance ~= 0) then
+			lines[#lines + 1] = string.format("%s  %g%%", stat[2], math.Round(resistance * 100, 1))
+		end
+	end
+	if (item.noAfterburn) then
+		lines[#lines + 1] = "Afterburn immunity"
+	end
+	if (item.moveSpeedMultiplier and item.moveSpeedMultiplier ~= 1) then
+		local speedChange = math.Round((item.moveSpeedMultiplier - 1) * 100, 1)
+		lines[#lines + 1] = string.format("Move speed  %+g%%", speedChange)
+	end
+	if (item.medicalCarrySpeedMultiplier) then
+		lines[#lines + 1] = string.format("Move speed while holding medical supplies  +%d%%", math.Round((item.medicalCarrySpeedMultiplier - 1) * 100))
+	end
+	local brokenMask = item.gasMaskFilter and Schema:IsGasMaskBroken(item)
+	local filterCharge = item.gasMaskFilter and Schema:GetGasMaskFilterCharge(item)
+	if (item.biohazardProtection and not brokenMask and (not filterCharge or filterCharge > 0)) then
+		local protection = Schema:GetBiohazardProtectionLabel(item.biohazardProtection)
+		lines[#lines + 1] = protection
+	end
+	if (brokenMask) then
+		lines[#lines + 1] = "Gas mask broken"
+	elseif (filterCharge) then
+		lines[#lines + 1] = filterCharge > 0 and string.format("Filter charge  %d%%",
+			math.ceil(filterCharge / Schema:GetGasMaskMaxFilterCharge(item) * 100)) or "Filter depleted"
 	end
 end
 
@@ -482,8 +517,19 @@ function PANEL:BuildInspector()
 	self.description = AddLabel(inspector, "", "ixCampaignItemText", palette.muted)
 	self.description:SetWrap(true)
 	self.statsTitle = AddLabel(inspector, "STATS", "ixCampaignItemSection", palette.text)
-	self.stats = AddLabel(inspector, "", "ixCampaignItemText", palette.muted)
-	self.stats:SetWrap(true)
+	self.stats = inspector:Add("DPanel")
+	self.stats:SetMouseInputEnabled(false)
+	self.stats:SetKeyboardInputEnabled(false)
+	self.stats.lines = {}
+	self.stats.Paint = function(panel)
+		surface.SetFont(STATS_FONT)
+		surface.SetTextColor(palette.muted)
+
+		for index, line in ipairs(panel.lines) do
+			surface.SetTextPos(0, (index - 1) * panel.lineHeight)
+			surface.DrawText(line)
+		end
+	end
 	self.actionsTitle = AddLabel(inspector, "ACTIONS", "ixCampaignItemSection", palette.text)
 	self.preview = inspector:Add("SpawnIcon")
 	self.preview:SetMouseInputEnabled(false)
@@ -572,6 +618,7 @@ end
 
 function PANEL:SetMenuActive(active)
 	if (not active) then
+		if (IsValid(ix.gui.clothingColorEditor)) then ix.gui.clothingColorEditor:Remove() end
 		ix.item.CancelInventoryToggleDrag()
 		Schema:ClearInventoryShortcutCursor()
 		if (IsValid(self.storagePanel)) then
@@ -775,7 +822,8 @@ function PANEL:RefreshSelection()
 	self.inspectedItem = item
 	local nameChanged = UpdateInspectorText(self.itemName, name:utf8upper())
 	local descriptionChanged = UpdateInspectorText(self.description, description)
-	local statsChanged = UpdateInspectorText(self.stats, stats)
+	local statsChanged = self.statsText != stats
+	self.statsText = stats
 	if (itemChanged) then
 		self.preview:SetVisible(item ~= nil)
 	end
@@ -814,11 +862,24 @@ function PANEL:LayoutInspector(width)
 	self.statsTitle:SetPos(0, contentTop)
 
 	local statsY = contentTop + self.statsTitle:GetTall() + size(3)
-	self.stats:SetPos(0, statsY)
-	self.stats:SetWide(sideBySide and (width - actionWidth - spacing) or width)
-	self.stats:SizeToContentsY()
+	local statsWidth = sideBySide and (width - actionWidth - spacing) or width
+	local statLines = {}
+	-- Measure and draw the same lines so a selection change cannot reuse the old label height.
+	for stat in (self.statsText or ""):gmatch("[^\n]+") do
+		for _, line in ipairs(ix.util.WrapText(stat, statsWidth, STATS_FONT)) do
+			statLines[#statLines + 1] = line
+		end
+	end
 
-	local statsBottom = statsY + self.stats:GetTall()
+	surface.SetFont(STATS_FONT)
+	local _, lineHeight = surface.GetTextSize("W")
+	self.stats.lines = statLines
+	self.stats.lineHeight = lineHeight
+	local statsHeight = #statLines * lineHeight
+	self.stats:SetPos(0, statsY)
+	self.stats:SetSize(statsWidth, statsHeight)
+
+	local statsBottom = statsY + statsHeight
 	local actionsX = width - actionWidth
 	local actionsY = sideBySide and contentTop or (statsBottom + spacing)
 

@@ -20,6 +20,15 @@ function PANEL:LayoutEntity()
 	-- Keep the portrait still while the speaker is talking.
 end
 
+function PANEL:PreDrawModel()
+	-- DModelPanel does not inherit the voice row's alpha when drawing the model.
+	render.SetBlend(self:GetParent():GetAlpha() / 255)
+end
+
+function PANEL:PostDrawModel()
+	render.SetBlend(1)
+end
+
 function PANEL:SetPlayer(client)
 	local model = IsValid(client) and client:GetModel()
 	local entity = self:GetEntity()
@@ -90,12 +99,10 @@ vgui.Register("ixCampaignVoicePortrait", PANEL, "DModelPanel")
 local voiceNotify = vgui.GetControlTable("VoiceNotify")
 if (not voiceNotify) then return end
 
-local originalFadeOut = voiceNotify.ixCampaignOriginalFadeOut or voiceNotify.FadeOut
-voiceNotify.ixCampaignOriginalFadeOut = originalFadeOut
-function voiceNotify:FadeOut(animation)
-	-- Finish on the first tick and let the stock callback clear its row table.
-	animation:Stop()
-	originalFadeOut(self, animation, 1)
+-- Restore the stock fade when reloading a client that ran the old override.
+if (voiceNotify.ixCampaignOriginalFadeOut) then
+	voiceNotify.FadeOut = voiceNotify.ixCampaignOriginalFadeOut
+	voiceNotify.ixCampaignOriginalFadeOut = nil
 end
 
 -- Keep the stock voice row and supply its Avatar:SetPlayer interface.
@@ -105,6 +112,7 @@ function voiceNotify:Init()
 	originalInit(self)
 	local avatar = self.Avatar
 	local width, height = avatar:GetSize()
+	avatar:SetVisible(false)
 	avatar:Remove()
 
 	self.Avatar = vgui.Create("ixCampaignVoicePortrait", self)

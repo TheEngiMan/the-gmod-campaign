@@ -353,7 +353,7 @@ local function CoversFace(item)
 		or (istable(categories) and (table.HasValue(categories, "mouth") or table.HasValue(categories, "face")))
 end
 
-function PLUGIN:GetClothingAppearanceOverrides(character)
+function PLUGIN:GetClothingAppearanceOverrides(client, character)
 	if not character or not isfunction(character.GetInventory) then
 		return false
 	end
@@ -368,16 +368,15 @@ function PLUGIN:GetClothingAppearanceOverrides(character)
 	local hideHair, headwearStyle, hideBeard
 
 	for _, item in pairs(inventory:GetItems() or {}) do
-		if item and isfunction(item.GetData) and item:GetData("equip", false) then
+		if item and isfunction(item.GetData) and item:GetData("equip", false)
+			and (not item.CanWearClothing or item:CanWearClothing(client)) then
 			-- Armor changes its worn state before the inventory flag is updated.
 			if not item.armorClass then hideBeard = hideBeard or CoversFace(item) end
 
 			if not hideHair then
-				-- Existing hats may still have older bodygroups saved on the item.
-				local storedHidesHair, storedHeadwear = BodygroupDataHidesHair(item:GetData("groups"), noHairMarker)
-				local definitionHidesHair, definitionHeadwear = BodygroupDataHidesHair(item.bodyGroups, noHairMarker)
-				hideHair = storedHidesHair or definitionHidesHair
-				headwearStyle = storedHeadwear or definitionHeadwear
+				local groups = item.GetClothingBodygroups and item:GetClothingBodygroups(client)
+					or item:GetData("groups") or item.bodyGroups
+				hideHair, headwearStyle = BodygroupDataHidesHair(groups, noHairMarker)
 			end
 
 			if hideHair and hideBeard then
@@ -447,10 +446,11 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 	end
 
 	local model = client:GetModel()
+	local isReplacement = client:GetNetVar("clothingReplacementModel") == model
 	local helmetHidesHair = HasWornArmor(client, "BMBS_GUARD_HELMET")
 	local armorMaskHidesHair = HasWornArmor(client, "BMBS_GUARD_MASK")
 	local armorHidesHair = helmetHidesHair or armorMaskHidesHair
-	local hideHair, headwearStyle, hideBeard = self:GetClothingAppearanceOverrides(character)
+	local hideHair, headwearStyle, hideBeard = self:GetClothingAppearanceOverrides(client, character)
 	if not self:HasWillardHair(model) then
 		local modelPath = string.lower(model or "")
 		local info = self.lookupBodyGroups and self.lookupBodyGroups[modelPath]
@@ -503,13 +503,13 @@ function PLUGIN:ApplyCharacterBodygroups(client, character)
 				client:SetBodygroup(groupInfo.index, visibleStyle)
 				applied = true
 
-				if tonumber(nativeGroups[groupInfo.index] or nativeGroups[tostring(groupInfo.index)]) ~= style then
+				if not isReplacement and tonumber(nativeGroups[groupInfo.index] or nativeGroups[tostring(groupInfo.index)]) ~= style then
 					nativeGroups[groupInfo.index] = style
 					nativeGroups[tostring(groupInfo.index)] = nil
 					nativeChanged = true
 				end
 
-				if tonumber(stored[groupName]) ~= style then
+				if not isReplacement and tonumber(stored[groupName]) ~= style then
 					stored[groupName] = style
 					storedChanged = true
 				end

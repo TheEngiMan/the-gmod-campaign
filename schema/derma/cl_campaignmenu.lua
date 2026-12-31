@@ -803,7 +803,7 @@ function PANEL:Think()
 
 	local pause = gui.IsGameUIVisible()
 	local client = LocalPlayer()
-	local released = not self.anchorMode and not tabDown
+	local released = not self.anchorMode and not tabDown and not IsValid(ix.gui.clothingColorEditor)
 
 	if released or pause or not IsValid(client) or not client:GetCharacter() then
 		self:Remove()

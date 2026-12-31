@@ -1,6 +1,3 @@
-local NET_SET_COLOR = "HelixMat_SetProxyColor"
-local NET_REQUEST_COLORS = "HelixMat_RequestProxyColors"
-
 local DEFAULT_COLOR = Vector(1, 1, 1)
 local PROXY_NAMES = {
 	"PantsColor",
@@ -81,115 +78,21 @@ if SERVER then
 		local stored = character:GetData("proxyColors", {})
 		for proxyName in pairs(proxies) do
 			local item = worn[proxyName]
-			local fallback = istable(stored) and Schema:NormalizeProxyColor(stored[proxyName]) or DEFAULT_COLOR
+			local fallback = proxyName == "HairColor" and self:HasWillardHair(client:GetModel())
+				and self:GetCharacterHairColor(character)
+				or (istable(stored) and Schema:NormalizeProxyColor(stored[proxyName])) or DEFAULT_COLOR
 			Schema:SetProxyColor(client, proxyName, item and item:GetClothingColor(proxyName) or fallback)
 		end
 	end
 
-	util.AddNetworkString(NET_SET_COLOR)
-	util.AddNetworkString(NET_REQUEST_COLORS)
-
-	function Schema:GetProxyColorData(entity)
-		if not IsValid(entity) then
-			return {}
-		end
-
-		entity.MatP_ProxyColors = entity.MatP_ProxyColors or {}
-
-		return entity.MatP_ProxyColors
-	end
-
-	local function WriteProxyColor(entity, proxyName, color, receiver)
-		net.Start(NET_SET_COLOR)
-			net.WriteEntity(entity)
-			net.WriteString(proxyName)
-			net.WriteUInt(math.floor(color.x * 255 + 0.5), 8)
-			net.WriteUInt(math.floor(color.y * 255 + 0.5), 8)
-			net.WriteUInt(math.floor(color.z * 255 + 0.5), 8)
-
-		if receiver ~= nil then
-			net.Send(receiver)
-		else
-			net.Broadcast()
-		end
-	end
-
 	function Schema:SetProxyColor(entity, proxyName, value)
-		if not IsValid(entity) or not self.matproxynames[proxyName] then
-			return false
-		end
-
+		if not IsValid(entity) or not self.matproxynames[proxyName] then return false end
 		local color = self:NormalizeProxyColor(value)
+		if not color then return false end
 
-		if not color then
-			return false
-		end
-
-		self:GetProxyColorData(entity)[proxyName] = color
-		WriteProxyColor(entity, proxyName, color)
-
+		entity:SetNW2Vector("ixProxy" .. proxyName, color)
 		return true
 	end
-
-	function Schema:ResetProxyColors(entity)
-		if not IsValid(entity) then
-			return false
-		end
-
-		for proxyName in pairs(self.matproxynames) do
-			self:SetProxyColor(entity, proxyName, DEFAULT_COLOR)
-		end
-
-		return true
-	end
-
-	function Schema:SyncProxyColors(receiver, entity)
-		if not IsValid(receiver) or not IsValid(entity) then
-			return
-		end
-
-		for proxyName, value in pairs(entity.MatP_ProxyColors or {}) do
-			if self.matproxynames[proxyName] then
-				local color = self:NormalizeProxyColor(value)
-
-				if color then
-					WriteProxyColor(entity, proxyName, color, receiver)
-				end
-			end
-		end
-	end
-
-	function Schema:SyncAllProxyColors(receiver)
-		if not IsValid(receiver) then
-			return
-		end
-
-		-- These proxies are used by player models and their clothing. Restricting
-		-- the late-join pass to players avoids scanning every entity on the map.
-		for _, entity in ipairs(player.GetAll()) do
-			self:SyncProxyColors(receiver, entity)
-		end
-	end
-
-	net.Receive(NET_REQUEST_COLORS, function(_, client)
-		if (client.ixNextProxyColorSync or 0) > RealTime() then
-			return
-		end
-
-		client.ixNextProxyColorSync = RealTime() + 2
-		Schema:SyncAllProxyColors(client)
-	end)
-
-	-- Replace the reference schema's expensive ents.GetAll() spawn hook when
-	-- this plugin is installed on top of it.
-	hook.Remove("PlayerSpawn", "MatP_SyncProxyColors")
-	hook.Add("PlayerSpawn", "ixSyncProxyColors", function(client)
-		timer.Simple(0.5, function()
-			if IsValid(client) then
-				Schema:SyncAllProxyColors(client)
-			end
-		end)
-	end)
 else
 	-- Entity keys avoid the EntIndex() collision shared by all clientside
 	-- DModelPanel entities. Weak keys let removed preview models clean up.
@@ -243,10 +146,22 @@ else
 			return DEFAULT_COLOR
 		end
 
-		local data = self:GetProxyColorData(entity)
+		if entity:IsPlayer() then
+			return entity:GetNW2Vector("ixProxy" .. proxyName, DEFAULT_COLOR)
+		end
 
-		if data[proxyName] then
-			return data[proxyName]
+		local data = self:GetProxyColorData(entity)
+		if data[proxyName] then return data[proxyName] end
+
+		if entity:GetClass() == "ix_item" then
+			local item = entity:GetItemTable()
+			local itemData = entity:GetNetVar("data", {})
+			local colors = itemData.clothingColors
+			local default = item and item.proxyColorData and item.proxyColorData[proxyName]
+			if default then
+				return (istable(colors) and self:NormalizeProxyColor(colors[proxyName]))
+					or self:NormalizeProxyColor(default) or DEFAULT_COLOR
+			end
 		end
 
 		-- Character-load carousel models expose GetCharacter(). Their entities
@@ -317,32 +232,4 @@ else
 			end
 		})
 	end
-
-	net.Receive(NET_SET_COLOR, function()
-		local entity = net.ReadEntity()
-		local proxyName = net.ReadString()
-		local color = Vector(
-			net.ReadUInt(8) / 255,
-			net.ReadUInt(8) / 255,
-			net.ReadUInt(8) / 255
-		)
-
-		if IsValid(entity) then
-			Schema:SetProxyColor(entity, proxyName, color)
-		end
-	end)
-
-	local requestedColors = false
-	local function RequestProxyColors()
-		if requestedColors or not IsValid(LocalPlayer()) then
-			return
-		end
-
-		requestedColors = true
-		net.Start(NET_REQUEST_COLORS)
-		net.SendToServer()
-	end
-
-	hook.Add("InitPostEntity", "ixRequestProxyColors", RequestProxyColors)
-	timer.Simple(1, RequestProxyColors)
 end

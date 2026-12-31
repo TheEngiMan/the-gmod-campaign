@@ -157,6 +157,14 @@ hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 	if (client:GetHEVSuitMark()) then return end
 
 	local scale = ScrH() / 1080
+	if (client:GetLocalVar("bleeding", false) and not bleedingIcon:IsError()) then
+		local width, height = math.Round(30 * scale), math.Round(43.75 * scale)
+		surface.SetMaterial(bleedingIcon)
+		surface.SetDrawColor(255, 48, 48, 255)
+		surface.DrawTexturedRect(math.Round((ScrW() - width) * 0.5), math.Round(ScrH() * 0.75 - height * 0.5), width, height)
+	end
+	if (client:IsCombine()) then return end
+
 	local x, y = math.Round(29 * scale), math.Round(28 * scale)
 	y = DrawHUDMeter(healthIcon, healthFraction, x, y, scale)
 	if (armorFraction == nil and client:Armor() > 0) then
@@ -184,11 +192,5 @@ hook.Add("HUDPaint", "ixCampaignVitalStrip", function()
 	if (warmth) then
 		local icon = warmth > 0.75 and warmthIcons[3] or warmth > 0.25 and warmthIcons[2] or warmthIcons[1]
 		DrawHUDMeter(icon, warmth, x, y, scale)
-	end
-	if (client:GetLocalVar("bleeding", false) and not bleedingIcon:IsError()) then
-		local width, height = math.Round(30 * scale), math.Round(43.75 * scale)
-		surface.SetMaterial(bleedingIcon)
-		surface.SetDrawColor(255, 48, 48, 255)
-		surface.DrawTexturedRect(math.Round((ScrW() - width) * 0.5), math.Round(ScrH() * 0.75 - height * 0.5), width, height)
 	end
 end)

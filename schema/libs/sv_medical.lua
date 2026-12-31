@@ -3,6 +3,17 @@ local healthPickupItems = {
 	item_healthvial = "health_vial"
 }
 
+hook.Add("PlayerPostThink", "ixTrackHeldMedicalItem", function(client)
+	local weapon = client:GetActiveWeapon()
+	local held = IsValid(weapon) and weapon.IsHoldingObject and weapon:IsHoldingObject() and weapon.heldEntity
+	local item = IsValid(held) and held:GetClass() == "ix_item" and held:GetItemTable()
+	local holdingMedicalItem = item and item.category == "Medical" and not item.healthKitSpent
+		and not held:GetData("medicalDoseSpent") or false
+	if client:GetLocalVar("holdingMedicalItem", false) ~= holdingMedicalItem then
+		client:SetLocalVar("holdingMedicalItem", holdingMedicalItem)
+	end
+end)
+
 local function ReplaceHealthPickup(entity, uniqueID)
 	if (not IsValid(entity) or entity:IsMarkedForDeletion()) then return end
 

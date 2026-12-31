@@ -1,5 +1,5 @@
 ITEM.name = "Fire Proximity Suit"
-ITEM.description = "A heat-reflective suit that prevents fire damage and afterburn. Reduces movement speed by 25%%."
+ITEM.description = "A heat-reflective suit."
 ITEM.model = "models/jmod/resources/hard_case_b.mdl"
 ITEM.outfitModel = "models/player/mykhail_kozak/proximitysuit.mdl"
 ITEM.iconModel = ITEM.outfitModel
@@ -8,4 +8,4 @@ ITEM.fireResistance = 1
 ITEM.noAfterburn = true
 ITEM.moveSpeedMultiplier = 0.75
 ITEM.outfitVisionTint = Vector(0.085, 0.035, 0)
-ITEM.outfitMaskOverlay = true
+ITEM.outfitMaskOverlay = "mats_aboot_gmod_sprites/weldingmask_vignette.png"

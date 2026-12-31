@@ -4,7 +4,7 @@ Schema.author = ""
 Schema.description = "Supreme Operation"
 Schema.hideCharacterMenuLogo = true
 Schema.useNativeCrosshair = true
-Schema.legacyItemIDs = {conscript_patch_alt = "conscript_patch"}
+Schema.legacyItemIDs = {conscript_patch = false, conscript_patch_alt = false}
 
 local chatIconFolder = "willardnetworks/chat/"
 Schema.chatboxIcons = {
@@ -51,7 +51,12 @@ if (SERVER) then
 	resource.AddFile("materials/icons/buffs/bleeding.png")
 	resource.AddSingleFile("materials/icons/buffs/energized.png")
 	resource.AddSingleFile("materials/icons/buffs/wounded.png")
+	resource.AddSingleFile("materials/icons/buffs/spores.png")
 	resource.AddSingleFile("materials/icons/player_factions/legacy/crew_gasmask.png")
+	for _, fileName in ipairs({"slit_vignette.png", "hard_vignette.png", "vignette.png"}) do
+		resource.AddSingleFile("materials/mats_jack_gmod_sprites/" .. fileName)
+	end
+	resource.AddSingleFile("materials/mats_aboot_gmod_sprites/weldingmask_vignette.png")
 	resource.AddFile("materials/icons/buffs/wounded.png")
 	resource.AddFile("materials/icons/inventory/cmb_poly.png")
 	resource.AddFile("materials/icons/icon_inventory64.png")

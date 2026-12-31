@@ -4,5 +4,6 @@ ITEM.model = "models/jmod/helmet_maska.mdl"
 ITEM.armorFallbackModel = "models/bmbs/armor/helmet.mdl"
 ITEM.armorClass = "item_guard_helmet_superheavy"
 ITEM.hasVisor = true
+ITEM.visorOverlay = "mats_jack_gmod_sprites/slit_vignette.png"
 ITEM.headResistance = 0.9
 ITEM.visorMeleeResistance = 1

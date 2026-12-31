@@ -11,7 +11,8 @@ ITEM.biohazardProtection = 1
 ITEM.maskEquipAnimation = true
 ITEM.equipSound = false
 ITEM.unequipSound = false
-ITEM.maxBiohazardDurability = 2000
+ITEM.gasMaskFilter = true
+ITEM.legacyBiohazardDurability = 2000
 ITEM.equipPriority = 2
 
 ITEM.outfitCategory = {"head","mouth","eyes"}

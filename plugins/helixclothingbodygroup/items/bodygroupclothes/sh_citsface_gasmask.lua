@@ -12,7 +12,9 @@ ITEM.biohazardProtection = 1
 ITEM.maskEquipAnimation = true
 ITEM.equipSound = false
 ITEM.unequipSound = false
-ITEM.maxBiohazardDurability = 2000
+ITEM.gasMaskFilter = true
+ITEM.legacyGasMaskDuration = 60 * 60
+ITEM.maxBallisticHealth = 200
 ITEM.outfitCategory = {"mouth","eyes"}
 
 ITEM.bodyGroups = {

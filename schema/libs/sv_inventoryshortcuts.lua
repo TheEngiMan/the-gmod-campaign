@@ -186,9 +186,19 @@ net.Receive(message, function(_, client)
 	if (item and client:Alive() and not client:IsRestricted()) then
 		if (action == shortcuts.move or action == shortcuts.placeOne) then
 			if (target and not SameCell(source, target)) then
-				local swap = #target.items > 0
-				local amount = (not swap and action == shortcuts.placeOne) and 1 or #source.items
-				result = MoveUnits(client, source, target, amount, swap)
+				local resident = target.items[1]
+				local merge = resident and Schema:CanStackInventoryItems(resident, item)
+				local swap = resident ~= nil and not merge
+				local moveOne = action == shortcuts.placeOne or source.inventory:GetItemStackLimit(item) == 1
+				local amount = not swap and moveOne and 1 or #source.items
+				if (merge) then
+					local reservations = target.inventory.stackReservations
+					local reserved = reservations and reservations[target.x + target.y * 64]
+					local available = target.inventory:GetItemStackLimit(resident) - #target.items
+						- (reserved and reserved.count or 0)
+					amount = math.min(amount, available)
+				end
+				if (amount > 0) then result = MoveUnits(client, source, target, amount, swap) end
 			end
 		elseif (action == shortcuts.quickMove) then
 			if (storage and storageID == storage.id) then
