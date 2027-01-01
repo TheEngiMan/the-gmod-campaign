@@ -30,17 +30,6 @@ local playerHTML = [[
 			if (playback) {
 				playback.catch(function () { cutscene.failed(); });
 			}
-
-			function checkEnding() {
-				var remaining = video.duration - video.currentTime;
-				if (video.currentTime > 0 && isFinite(remaining) && remaining <= options.transitionTime) {
-					cutscene.ending();
-				} else if (!video.ended && !video.error) {
-					requestAnimationFrame(checkEnding);
-				}
-			}
-
-			requestAnimationFrame(checkEnding);
 		}
 
 		function fadeIntroAudio(seconds) {
@@ -261,7 +250,7 @@ local function OpenIntro(intro)
 
 		local volume = masterVolume and math.Clamp(masterVolume:GetFloat(), 0, 1) or 1
 		self:RunJavascript("playIntro(" .. util.TableToJSON({
-			url = url, volume = volume, transitionTime = transitionTime
+			url = url, volume = volume
 		}) .. ");")
 	end
 
@@ -295,7 +284,7 @@ local function OpenIntro(intro)
 			RemoveIntro(intro)
 		elseif (intro.finishSent) then
 			return
-		elseif (intro.playbackDeadline and now >= intro.playbackDeadline - transitionTime) then
+		elseif (intro.playbackDeadline and now >= intro.playbackDeadline) then
 			RequestSpawn(intro)
 		elseif (not intro.playbackDeadline and now >= loadDeadline) then
 			RequestSpawn(intro, "The intro took too long to load.")

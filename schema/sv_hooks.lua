@@ -212,18 +212,6 @@ function Schema:CharacterVarChanged(character, key, oldValue, value)
 	end
 end
 
-function Schema:PlayerFootstep(client, position, foot, soundName, volume)
-	local factionTable = ix.faction.Get(client:Team())
-
-	if (factionTable.runSounds and client:IsRunning()) then
-		client:EmitSound(factionTable.runSounds[foot])
-		return true
-	end
-
-	client:EmitSound(soundName)
-	return true
-end
-
 function Schema:PlayerSpawn(client)
 	client:SetCanZoom(client:IsCombine())
 end

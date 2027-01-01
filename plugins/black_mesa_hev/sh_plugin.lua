@@ -121,6 +121,10 @@ function PLUGIN:EntityEmitSound(data)
 end
 
 if (CLIENT) then
+	function PLUGIN:PlayerFootstep(client)
+		if (Schema:IsWearingSuperheavyArmor(client)) then return true end
+	end
+
 	function PLUGIN:BlackMesaSuitHUDArmor(client)
 		local vest = client:GetNW2Entity("BMBS_GUARD_VEST")
 		if (not IsValid(vest) or vest:GetNWInt("BMBS_ArmorStage", 0) <= 0) then return end
@@ -1015,7 +1019,7 @@ function PLUGIN:TrySelfRevive(client, automatic)
 		if (not IsValid(client) or client.ixCampaignDowned ~= state) then return end
 		local suitActive = IsDownedSuitActive(client, state, suit)
 		local currentDose = suitActive and self:GetSelfReviveDose(client)
-		if (currentDose == dose and ix.item.instances[dose.id] == dose and revive:Revive(client, 0.25)) then
+		if (currentDose == dose and ix.item.instances[dose.id] == dose and revive:Revive(client, 0.7)) then
 			inventory:Remove(dose.id)
 			suit:QueueHEVVoice({
 				{sd = "hiss"},

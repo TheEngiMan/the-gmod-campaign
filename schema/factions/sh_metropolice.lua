@@ -45,7 +45,6 @@ FACTION.canAddWaypoints = true
 FACTION.canRemoveWaypoints = true
 FACTION.canUpdateWaypoints = true
 
-FACTION.runSounds		= {[0] = "NPC_MetroPolice.RunFootstepLeft", [1] = "NPC_MetroPolice.RunFootstepRight"}
 FACTION.painSND			= "NPC_MetroPolice.Pain"
 FACTION.dieSND			= "NPC_MetroPolice.Die"
 

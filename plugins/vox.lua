@@ -16,12 +16,11 @@ if (SERVER) then
 	local queuedUntil = 0
 
 	local function IndexClips(folder, clips, pattern)
+		-- The Campaign content pack supplies these files to the server and clients.
 		for _, fileName in ipairs(file.Find(folder .. "*", "GAME") or {}) do
 			local name, extension = fileName:lower():match("^%s*(.-)%s*%.(%w+)$")
 			if (formats[extension] and name:match(pattern) and not clips[name]) then
-				local path = folder .. fileName
-				clips[name] = path
-				resource.AddSingleFile(path)
+				clips[name] = folder .. fileName
 			end
 		end
 	end

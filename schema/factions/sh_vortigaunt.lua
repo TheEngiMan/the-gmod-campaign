@@ -1,8 +1,6 @@
 FACTION.name = "Vortigaunt"
 FACTION.description = "Eyes like old stars. Words that don’t always make sense until a week later. Some walk alone. Others linger near rebel fires, trading power for trust. They don’t take orders. They offer wisdom--when they feel like it. Vortigaunts remember Xen, remember the chains, and remember freedom. And they won’t forget again."
 FACTION.color = Color(0, 255, 0, 255);
-FACTION.runSounds = {[0] = "NPC_Vortigaunt.FootstepLeft", [1] = "NPC_Vortigaunt.FootstepRight"}
-FACTION.walkSounds = FACTION.runSounds
 
 --FACTION.weapons = {"ix_vorthands", "ix_vortessence"}
 FACTION.isDefault = false

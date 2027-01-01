@@ -14,15 +14,12 @@ ix.command.Add("Revive", {
 			target = ix.command.FindPlayer(client, name)
 			if (not IsValid(target)) then return end
 		end
-		if (PLUGIN:IsDowned(client) and target ~= client) then
-			return "While downed, you can only revive yourself."
-		end
 		return PLUGIN:StartDivineRevive(target)
 	end
 })
 
 ix.config.Add("reviveEnabled", true,
-	"Enable downing, bleeding and revives. Turning this off ends active downings with a normal death.", function(_, enabled)
+	"Enable the revive, off is normal death", function(_, enabled)
 		if (SERVER and not enabled) then
 			for _, client in player.Iterator() do
 				PLUGIN:StopReviveAction(client)
@@ -32,7 +29,7 @@ ix.config.Add("reviveEnabled", true,
 		end
 	end, {category = "Revive"})
 
-ix.config.Add("bleedingEnabled", true, "Allow bullet damage to cause bleeding. Turning this off stops active bleeding.",
+ix.config.Add("bleedingEnabled", true, "Will Bullet damage cause bleed or not.",
 	function(_, enabled)
 		if (SERVER and not enabled) then
 			for _, client in player.Iterator() do

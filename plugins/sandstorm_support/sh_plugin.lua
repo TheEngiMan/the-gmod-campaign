@@ -14,6 +14,13 @@ local binocularClasses = {
 	weapon_sfs_binos_sec = true
 }
 
+local ammoNames = {
+	snipperround = "Sniper Rounds",
+	sniperround = "Sniper Rounds",
+	sniperpenetratedround = "Heavy Sniper Rounds",
+	smg1_grenade = "Underbarrel Grenades"
+}
+
 PLUGIN.recoilScales = PLUGIN.recoilScales or {}
 
 function PLUGIN:WrapRecoilScale(swep)
@@ -93,7 +100,13 @@ function PLUGIN:RegisterWeapons()
 	local registeredWeapons, registeredAmmo = {}, {}
 	for _, item in pairs(ix.item.list) do
 		if (item.isWeapon and item.class) then registeredWeapons[item.class] = true end
-		if (isstring(item.ammo) and item.functions.use) then registeredAmmo[item.ammo:lower()] = true end
+		if (isstring(item.ammo) and item.functions.use) then
+			local ammoType = item.ammo:lower()
+			registeredAmmo[ammoType] = true
+			if (item.plugin == self.uniqueID and ammoNames[ammoType]) then
+				item.name = ammoNames[ammoType]
+			end
+		end
 	end
 
 	local ammoTypes = {}
@@ -159,9 +172,8 @@ function PLUGIN:RegisterWeapons()
 			item.plugin = self.uniqueID
 			item.ammo = ammoType
 			item.ammoAmount = amount
-			item.name = ammoType .. " Ammo"
+			item.name = ammoNames[ammoType] or (ammoType .. " Ammo")
 			if (ammoType == "smg1_grenade") then
-				item.name = "Underbarrel Grenades"
 				item.model = "models/Items/AR2_Grenade.mdl"
 			end
 		end

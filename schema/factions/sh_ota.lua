@@ -10,8 +10,6 @@ FACTION.canRemoveWaypoints = true
 FACTION.canUpdateWaypoints = true
 FACTION.canSeeWaypoints = true
 
-FACTION.runSounds = {[0] = "NPC_CombineS.RunFootstepLeft", [1] = "NPC_CombineS.RunFootstepRight"}
-
 function FACTION:OnCharacterCreated(client, character)
 	local inventory = character:GetInventory()
 

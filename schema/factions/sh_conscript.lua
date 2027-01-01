@@ -21,7 +21,6 @@ FACTION.models = {
     "models/willardnetworks/conscripts/female_05.mdl",
     "models/willardnetworks/conscripts/female_06.mdl"
 }
-FACTION.runSounds = {[0] = "NPC_MetroPolice.RunFootstepLeft", [1] = "NPC_MetroPolice.RunFootstepRight"}
 
 function FACTION:OnCharacterCreated(client, character)
 	local id = Schema:ZeroNumber(math.random(1, 99999), 5)
