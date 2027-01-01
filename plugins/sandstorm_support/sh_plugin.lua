@@ -8,36 +8,11 @@ ix.config.Add("sandstormHUDHealth", false, "Show health and armor on Sandstorm's
 
 ix.util.Include("cl_hud.lua")
 
--- These Sandstorm world models already render upright with the default camera.
-local uprightModels = {
-	["w_ash-12"] = true,
-	w_gsh18 = true,
-	w_ron_grizzly = true,
-	w_sand_mk23 = true,
-	w_sand_sr2m = true,
-	w_vityaz = true
-}
-
 -- These Fire Support SWEPs have no magazine or attachment state.
 local binocularClasses = {
 	weapon_sfs_binos_ins = true,
 	weapon_sfs_binos_sec = true
 }
-
-local function GetWeaponIconCamera(model)
-	local name = model:lower():match("^models/weapons/sandswep/([^/]+)%.mdl$")
-	if (not name or uprightModels[name]) then return end
-
-	local entity = ClientsideModel(model, RENDERGROUP_OTHER)
-	if (not IsValid(entity)) then return end
-
-	entity:SetNoDraw(true)
-	local camera = PositionSpawnIcon(entity, vector_origin)
-	entity:Remove()
-
-	camera.angles.r = camera.angles.r + 180
-	return {pos = camera.origin, ang = camera.angles, fov = camera.fov}
-end
 
 PLUGIN.recoilScales = PLUGIN.recoilScales or {}
 
@@ -201,14 +176,6 @@ end
 -- Some packs define their ammo types in Initialize, after Helix loads its plugins.
 function PLUGIN:InitPostEntity()
 	self:RegisterWeapons()
-
-	if (CLIENT) then
-		for _, item in pairs(ix.item.list) do
-			if (item.isSandstormWeapon and not item.iconCam and not item:GetSandstormSpawnMenuIcon()) then
-				item.iconCam = GetWeaponIconCamera(item.model)
-			end
-		end
-	end
 end
 
 if (SERVER) then

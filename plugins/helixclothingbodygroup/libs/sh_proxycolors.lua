@@ -153,12 +153,12 @@ else
 		local data = self:GetProxyColorData(entity)
 		if data[proxyName] then return data[proxyName] end
 
-		if entity:GetClass() == "ix_item" then
+		if entity:GetClass() == "ix_item" and entity.GetItemTable then
 			local item = entity:GetItemTable()
-			local itemData = entity:GetNetVar("data", {})
-			local colors = itemData.clothingColors
 			local default = item and item.proxyColorData and item.proxyColorData[proxyName]
 			if default then
+				local itemData = entity.GetNetVar and entity:GetNetVar("data", {})
+				local colors = istable(itemData) and itemData.clothingColors
 				return (istable(colors) and self:NormalizeProxyColor(colors[proxyName]))
 					or self:NormalizeProxyColor(default) or DEFAULT_COLOR
 			end

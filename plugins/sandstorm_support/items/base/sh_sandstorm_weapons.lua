@@ -27,9 +27,20 @@ end
 if (CLIENT) then
 	local spawnMenuIcons = {}
 	local renderedSpawnIcons = {}
+	local weaponIconCameras = {}
+	-- These world models already render upright with the default camera.
+	local uprightModels = {
+		["w_ash-12"] = true,
+		w_gsh18 = true,
+		w_ron_grizzly = true,
+		w_sand_mk23 = true,
+		w_sand_sr2m = true,
+		w_vityaz = true
+	}
 
 	function ITEM:GetSandstormSpawnMenuIcon()
 		local class = self.class
+		if (not class) then return end
 		local material = spawnMenuIcons[class]
 		if (material ~= nil) then return material or nil end
 
@@ -49,6 +60,31 @@ if (CLIENT) then
 
 		spawnMenuIcons[class] = not material:IsError() and material or false
 		return spawnMenuIcons[class] or nil
+	end
+
+	function ITEM:GetIconCamera()
+		if (self.iconCam) then return self.iconCam end
+
+		local model = self.iconModel or self:GetModel()
+		local modelKey = model:lower()
+		local name = modelKey:match("^models/weapons/sandswep/([^/]+)%.mdl$")
+		if (not name or uprightModels[name] or self:GetSandstormSpawnMenuIcon()) then return end
+
+		local cached = weaponIconCameras[modelKey]
+		if (cached) then return cached end
+		if (not file.Exists(model, "GAME")) then return end
+
+		local entity = ClientsideModel(model, RENDERGROUP_OTHER)
+		if (not IsValid(entity)) then return end
+		entity:SetNoDraw(true)
+		local camera = PositionSpawnIcon(entity, vector_origin)
+		entity:Remove()
+		if (not camera) then return end
+
+		camera.angles.r = camera.angles.r + 180
+		cached = {pos = camera.origin, ang = camera.angles, fov = camera.fov}
+		weaponIconCameras[modelKey] = cached
+		return cached
 	end
 
 	function ITEM:PaintSandstormSpawnMenuIcon(icon)
@@ -74,7 +110,7 @@ if (CLIENT) then
 	end
 
 	function ITEM:RebuildSandstormSpawnIcon(icon, force)
-		local camera = self.iconCam
+		local camera = self:GetIconCamera()
 		if (not camera) then return end
 
 		local width, height = icon:GetSize()

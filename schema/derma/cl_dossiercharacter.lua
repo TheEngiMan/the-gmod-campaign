@@ -249,7 +249,7 @@ function SLOT:SetEquipment(item, queuedItem, removing)
 	end)
 	self.icon.Icon:SetVisible(true)
 
-	local camera = displayItem.iconCam
+	local camera = (displayItem.GetIconCamera and displayItem:GetIconCamera()) or displayItem.iconCam
 	local modelKey = string.lower(model) .. (bodygroups or "")
 
 	if (camera and (displayItem.forceRender or (ICON_RENDER_QUEUE and not ICON_RENDER_QUEUE[modelKey]))) then
